@@ -3,6 +3,13 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 22:51 — frontend-agent — feat(web): hide Ask and Shifts; their routes redirect to /predictions
+- `idt/app/web/src/components/AppShell.tsx`: Shifts [S] and Ask [A] are removed from the Predictions nav group.
+- `idt/app/web/src/main.tsx`: `/predictions/shifts`, `/predictions/ask`, `/shifts` and `/ask` redirect to `/predictions` (dropping the query string). `pages/Shifts.tsx` and `pages/Ask.tsx` stay in the tree, unrouted.
+- `idt/app/web/src/pages/Journal.tsx`: removed the "open in Shifts" link. The shift summary stays.
+- Why: product decision 2026-11-26 (`idt/docs/product-direction.md`).
+- Tests: npm test 259/259, typecheck clean.
+
 ## 2026-11-26 19:31 — backend-agent — feat(trade): evidence is optional; BTC/ETH trade directly from QuickTrade
 - `idt/app/server/routes/orders.ts`:
   - Prepare now returns `evidence_required: false` for every token, plus `evidence_available` (true for BTC/ETH).

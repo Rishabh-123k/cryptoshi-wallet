@@ -10,10 +10,8 @@ import { AssetDetail } from "./pages/AssetDetail.tsx";
 import { MarketsBrowse } from "./pages/Browse.tsx";
 import { Home } from "./pages/Home.tsx";
 import { Journal } from "./pages/Journal.tsx";
-import { Ask } from "./pages/Ask.tsx";
 import { Markets } from "./pages/Markets.tsx";
 import { ForgotPassword, ResetPassword } from "./pages/PasswordReset.tsx";
-import { Shifts } from "./pages/Shifts.tsx";
 import { Send } from "./pages/Send.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { SignIn } from "./pages/SignIn.tsx";
@@ -21,10 +19,10 @@ import { SignUp } from "./pages/SignUp.tsx";
 import { Trade } from "./pages/Trade.tsx";
 import "./styles.css";
 
-// Old terminal paths moved under /predictions; the query string (e.g. ?event=…) is carried over.
-function Moved({ to }: { to: string }) {
+// Redirects for moved or hidden paths; by default the query string is carried over.
+function Moved({ to, keepSearch = true }: { to: string; keepSearch?: boolean }) {
   const { search } = useLocation();
-  return <Navigate to={`${to}${search}`} replace />;
+  return <Navigate to={keepSearch ? `${to}${search}` : to} replace />;
 }
 
 const queryClient = new QueryClient({
@@ -49,10 +47,11 @@ createRoot(document.getElementById("root")!).render(
           <Route element={<AppShell />}>
             <Route index element={<Home />} />
             <Route path="/predictions" element={<Markets />} />
-            <Route path="/predictions/shifts" element={<Shifts />} />
-            <Route path="/predictions/ask" element={<Ask />} />
-            <Route path="/shifts" element={<Moved to="/predictions/shifts" />} />
-            <Route path="/ask" element={<Moved to="/predictions/ask" />} />
+            {/* Ask and Shifts are hidden (product decision 2026-11-26); pages/Ask.tsx and pages/Shifts.tsx stay in the tree. */}
+            <Route path="/predictions/shifts" element={<Moved to="/predictions" keepSearch={false} />} />
+            <Route path="/predictions/ask" element={<Moved to="/predictions" keepSearch={false} />} />
+            <Route path="/shifts" element={<Moved to="/predictions" keepSearch={false} />} />
+            <Route path="/ask" element={<Moved to="/predictions" keepSearch={false} />} />
             <Route path="/markets" element={<MarketsBrowse />} />
             <Route path="/asset/:symbol" element={<AssetDetail />} />
             <Route path="/journal" element={<Journal />} />

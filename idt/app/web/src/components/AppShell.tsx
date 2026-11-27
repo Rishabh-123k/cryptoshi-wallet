@@ -14,7 +14,7 @@ interface NavItem {
 }
 
 // The bracketed letter is also a keyboard shortcut. cryptoshi is a trading wallet first; the prediction
-// pricing (implied distributions, shifts, ask, the view journal) is its own group.
+// pricing (implied distributions and the view journal) is its own group. Ask and Shifts are hidden.
 const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
@@ -31,8 +31,6 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
     label: "Predictions",
     items: [
       { to: "/predictions", label: "Distributions", shortcut: "P" },
-      { to: "/predictions/shifts", label: "Shifts", shortcut: "S" },
-      { to: "/predictions/ask", label: "Ask", shortcut: "A" },
       { to: "/journal", label: "Journal", shortcut: "J" },
     ],
   },

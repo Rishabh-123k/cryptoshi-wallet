@@ -132,12 +132,7 @@ function Entry({ e }: { e: JournalEntry }) {
 
       {e.evidence?.event && (
         <div className="flex flex-col gap-2">
-          <Label>
-            Shift on record ·{" "}
-            <Link to={`/predictions/shifts?event=${encodeURIComponent(e.evidence.event.event_id)}&asset=${e.asset}`} className="normal-case tracking-normal">
-              open in Shifts
-            </Link>
-          </Label>
+          <Label>Shift on record</Label>
           <span className="text-[13px] text-muted">
             {venueMeta(e.evidence.event.venue).label} · {etStamp(e.evidence.event.window_start)} → {etStamp(e.evidence.event.window_end)} ·{" "}
             {e.evidence.event.reasons[0]}
