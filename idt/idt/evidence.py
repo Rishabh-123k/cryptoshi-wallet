@@ -10,7 +10,7 @@ from idt import sentiment_read
 from idt.model.distribution import prob_above
 from idt.model.sentiment import label_for
 from idt.snapshots import Snapshotter
-from idt.store import snowflake as store
+from idt.store import active as store
 
 log = logging.getLogger(__name__)
 
@@ -66,31 +66,15 @@ def _ladder(s: dict) -> dict:
 
 
 def _latest_event(asset: str) -> dict | None:
-    rows = store.query(
-        """SELECT e.event_id, e.venue, e.resolution_date, e.window_start, e.window_end, e.level, e.reasons,
-                  e.xsearch_status, s0.curve_json AS prev_curve, s1.curve_json AS now_curve, s1.source
-           FROM SHIFT_EVENTS e
-           JOIN SNAPSHOTS s0 ON s0.snapshot_id = e.prev_snapshot_id
-           JOIN SNAPSHOTS s1 ON s1.snapshot_id = e.snapshot_id
-           WHERE e.asset = %s AND e.window_end > DATEADD(hour, -24, CURRENT_TIMESTAMP())
-           ORDER BY (e.xsearch_status = 'done') DESC, e.window_end DESC LIMIT 1""",
-        (asset,),
-    )
-    if not rows:
+    r = store.latest_event(asset)
+    if r is None:
         return None
-    r = rows[0]
 
     def p(curve):
         x = prob_above([c["strike"] for c in curve], [c["fitted"] for c in curve], r["level"])
         return None if x.clamped else x.prob
 
-    posts = store.query(
-        """SELECT DISTINCT p.post_id, p.url, p.author, p.posted_at, p.text, ep.in_window, p.sentiment_json
-           FROM EVENT_POSTS ep JOIN POSTS p ON p.post_id = ep.post_id
-           WHERE ep.event_id = %s AND p.text IS NOT NULL
-           ORDER BY ep.in_window DESC, p.posted_at DESC LIMIT 4""",
-        (r["event_id"],),
-    )
+    posts = store.event_top_posts(r["event_id"], 4)
     p_before, p_after = p(r["prev_curve"]), p(r["now_curve"])
     d_p = None if p_before is None or p_after is None else p_after - p_before
     sent = sentiment_read.by_event([{"event_id": r["event_id"], "asset": asset, "d_p_above_spot": d_p}])[r["event_id"]]
@@ -117,6 +101,7 @@ def evidence(asset: str) -> dict:
     ladders.sort(key=lambda s: (s["resolution_at"], s["venue"]))
     return {
         "asset": asset,
+        "store": store.name(),
         "version": run["run_id"] if run else None,
         "taken_at": run["taken_at"] if run else None,
         "age_seconds": age.total_seconds() if age else None,

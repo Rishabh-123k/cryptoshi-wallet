@@ -3,6 +3,23 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 19:28 — backend-agent — feat(engine): SQLite fallback store when Snowflake is unreachable
+- `idt/idt/store/sqlite.py` (new): a SQLite store with the same tables and functions as the Snowflake one. It covers SNAPSHOTS, CONTRACTS, SHIFT_EVENTS, XSEARCH_RUNS, POSTS, EVENT_POSTS and TRADES (with symbol, asset_class, view_json and view_outcome_json), plus `set_view_outcome` and the journal LEFT JOIN against each ladder's latest snapshot. Timestamps are stored as fixed-width UTC ISO text, JSON as text and booleans as 0/1. Without Cortex: `embed_pending` is a no-op, `search_*` rank without embeddings, and `complete` raises `CortexUnavailable`. The file is `idt/data/idt.sqlite` (`IDT_SQLITE_PATH`).
+- `idt/idt/store/active.py` (new): the store selector, set by `IDT_STORE=auto|snowflake|sqlite` (default auto). It tries Snowflake once with a short login timeout, caches a failure for `STORE_RETRY_SECONDS` (600), retries a call on SQLite if the connection drops mid-call, and reports `name()`/`status()`. `live_trades_total_usd` adds SQLite's live trades to Snowflake's, so the cumulative cap still counts trades made during an outage.
+- `idt/idt/store/common.py` (new): `new_id`, `snapshot_text`, `StoreUnavailable` and `CortexUnavailable`.
+- `idt/idt/store/snowflake.py`: `login_timeout`. Login and connection errors now raise `StoreUnavailable`. The raw SQL that used to live in callers moved into named functions that SQLite also implements: `latest_event`, `event_top_posts`, `list_shift_rows`, `shift_event`, `event_links`, `xsearch_runs`, `search_events`, `search_posts`, `complete`, `shift_event_exists` and `count_backfill`.
+- Callers switched to `idt.store.active`: `api.py`, `evidence.py`, `queries.py`, `rag/retrieve.py`, `rag/answer.py`, `sentiment_read.py`, `snapshots.py`, `backfill.py`, `scripts/backfill.py` and `scripts/snapshot_loop.py`.
+- `idt/idt/api.py`:
+  - `StoreUnavailable` maps to `503 store_unavailable`, never a 500.
+  - Store-backed routes send `X-IDT-Store`. Evidence, ask, trades total and evidence version also return `"store"` in the body.
+  - New `GET /internal/store`.
+- `idt/idt/rag/answer.py`, `retrieve.py`: without Cortex, ask returns `degraded: true` with the numbers and posts and no written answer. Posts with `sim: null` are kept.
+- `idt/idt/config.py`: `IDT_STORE`, `IDT_SQLITE_PATH`, `SNOWFLAKE_LOGIN_TIMEOUT` (8) and `STORE_RETRY_SECONDS` (600). `idt/.gitignore`: `/data/`, `*.sqlite` and the WAL/SHM files.
+- `idt/tests/conftest.py`: every test runs on a throwaway SQLite file. `idt/tests/test_store.py` (new, 10 tests) covers the SQLite round trip, trades/journal/total, the auto fallback and its cached failure, the mid-call fallback, a pinned Snowflake giving 503, the total adding both stores, journal/evidence/shifts through the API on SQLite, empty evidence and the ask degradation.
+- `idt/docs/backend-api.md`: new "Store backend" section.
+- Why: the Snowflake trial ended (login 390913), so every store-backed engine route returned 500.
+- Tests: `.venv/bin/pytest` 93 passed. Live GETs against :8787 (running with --reload, auto mode): `/internal/journal?customer_id=test` returns 200 `[]` with `x-idt-store: sqlite`. `/api/idt/evidence?asset=BTC` returns 200 `store: sqlite`, first `refreshing: true`, then 200 with live Kalshi/Polymarket ladders. `/api/idt/shifts`, ETH evidence and `/internal/trades/total` return 200. `/internal/store` reports the Snowflake reason "390913 … free trial has ended".
+
 ## 2026-11-26 19:16 — frontend-agent — fix(web): error states instead of endless spinners; curated stock ordering; no $0.00 prices; square chips
 - `idt/app/web/src/api.ts`, `main.tsx`: `shouldRetry` never retries a 4xx and retries a 502/503 upstream outage once (the old rule retried twice with backoff, which kept pages on a spinner). Adds `isUpstreamDown`.
 - `components/ui.tsx`: `ErrorState`, an error banner with a Retry button and an `offline` message for 502/503.

@@ -1,14 +1,14 @@
 """Grounded answers: numbers rendered from SQL, narrative claims tied to retrieved posts."""
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 
 from idt import config
 from idt.engine import CAVEATS
 from idt.rag import retrieve
 from idt.rag.parse import cited_ids, enforce, parse_question
-from idt.store import snowflake as store
+from idt.store import active as store
+from idt.store.common import CortexUnavailable, StoreUnavailable
 
 PROMPT = """You answer questions about shifts in prediction-market implied price distributions for crypto assets.
 Use ONLY the evidence below. Rules:
@@ -78,18 +78,17 @@ def state_line(i: int, s: dict) -> str:
 
 
 def complete(prompt: str) -> str:
-    raw = store.query("SELECT AI_COMPLETE(%s, %s, {'temperature': 0, 'max_tokens': 400}) AS r",
-                      (config.COMPLETE_MODEL, prompt))[0]["r"]
-    try:
-        return json.loads(raw) if isinstance(raw, str) and raw.startswith('"') else str(raw)
-    except ValueError:
-        return str(raw)
+    return store.complete(prompt)
+
+
+NO_LLM = ("The language model (Snowflake Cortex) is unavailable right now, so there is no written answer. "
+          "The stored numbers and posts behind the question are below.")
 
 
 def ask(question: str, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     q = parse_question(question, now)
-    meta = {"question": question, "assets": q.assets, "venue": q.venue, "window": {
+    meta = {"store": store.name(), "question": question, "assets": q.assets, "venue": q.venue, "window": {
         "start": q.start.isoformat(), "end": q.end.isoformat(), "label": q.window_label}}
 
     evs = retrieve.events(q)
@@ -115,7 +114,12 @@ def ask(question: str, now: datetime | None = None) -> dict:
     ids = {b.split("]")[0][1:] for b in blocks}
     evidence = "\n".join(blocks)
 
-    raw = complete(PROMPT.format(question=question, evidence=evidence))
+    try:
+        raw = complete(PROMPT.format(question=question, evidence=evidence))
+    except (CortexUnavailable, StoreUnavailable) as e:
+        return {**meta, "refused": False, "degraded": True, "answer": NO_LLM, "model": None,
+                "numbers": evs, "state": state, "posts": found_posts, "cited": [],
+                "warnings": [f"no written answer: {e}"], "caveats": CAVEATS}
     # Numbers the user typed (e.g. "last 3 hours") may be echoed; anything else must come from the evidence.
     answer, warnings = enforce(raw, f"{evidence}\n{question}", ids)
     cited = cited_ids(answer)
@@ -126,5 +130,5 @@ def ask(question: str, now: datetime | None = None) -> dict:
 
     return {**meta, "refused": False, "answer": answer, "model": config.COMPLETE_MODEL,
             "numbers": evs, "state": state,
-            "posts": sorted(found_posts, key=lambda p: (p["ref"] not in cited, -p["sim"])),
+            "posts": sorted(found_posts, key=lambda p: (p["ref"] not in cited, -(p["sim"] or 0))),
             "cited": cited, "warnings": warnings, "caveats": CAVEATS}

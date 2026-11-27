@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from idt.model.sentiment import alignment, index, label_for
-from idt.store import snowflake as store
+from idt.store import active as store
 
 
 def by_event(events: list[dict]) -> dict[str, dict]:

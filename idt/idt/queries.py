@@ -6,24 +6,12 @@ from datetime import datetime, timedelta, timezone
 from idt import sentiment_read
 from idt.rag.retrieve import _median, _p
 from idt.model.sentiment import label_for
-from idt.store import snowflake as store
+from idt.store import active as store
 
 
 def list_shifts(asset: str, hours: float) -> list[dict]:
     since = datetime.now(timezone.utc) - timedelta(hours=hours)
-    rows = store.query(
-        """SELECT e.event_id, e.asset, e.venue, e.resolution_date, e.window_start, e.window_end, e.level,
-                  e.d_median, e.d_p_above_spot, e.wasserstein, e.reasons, e.xsearch_status, s1.source,
-                  s0.stats_json:quantiles AS prev_q, s1.stats_json:quantiles AS now_q,
-                  s0.curve_json AS prev_curve, s1.curve_json AS now_curve,
-                  (SELECT COUNT(DISTINCT post_id) FROM EVENT_POSTS ep WHERE ep.event_id = e.event_id) AS n_posts
-           FROM SHIFT_EVENTS e
-           JOIN SNAPSHOTS s0 ON s0.snapshot_id = e.prev_snapshot_id
-           JOIN SNAPSHOTS s1 ON s1.snapshot_id = e.snapshot_id
-           WHERE e.asset = %s AND e.window_end >= %s
-           ORDER BY e.window_end DESC""",
-        (asset, since),
-    )
+    rows = store.list_shift_rows(asset, since)
     sent = sentiment_read.by_event(rows)
     return [{
         "sentiment": sent[r["event_id"]],
@@ -38,26 +26,14 @@ def list_shifts(asset: str, hours: float) -> list[dict]:
 
 
 def shift_detail(event_id: str) -> dict | None:
-    rows = store.query("SELECT * EXCLUDE embedding FROM SHIFT_EVENTS WHERE event_id = %s", (event_id,))
-    if not rows:
+    e = store.shift_event(event_id)
+    if e is None:
         return None
-    e = rows[0]
     before = store.load_snapshot(e["prev_snapshot_id"])
     after = store.load_snapshot(e["snapshot_id"])
-    links = store.query(
-        """SELECT ep.query_mode, ep.in_window, ep.run_id, p.post_id, p.url, p.author, p.posted_at, p.text, p.text_source,
-                  p.sentiment_json
-           FROM EVENT_POSTS ep JOIN POSTS p ON p.post_id = ep.post_id
-           WHERE ep.event_id = %s ORDER BY p.posted_at""",
-        (event_id,),
-    )
+    links = store.event_links(event_id)
     run_ids = sorted({r["run_id"] for r in links})
-    runs = store.query(
-        f"""SELECT run_id, query_mode, model, grok_summary, search_from, search_to, handles, error,
-                   ARRAY_SIZE(citations) AS n_citations
-            FROM XSEARCH_RUNS WHERE run_id IN ({','.join(['%s'] * len(run_ids))})""",
-        tuple(run_ids),
-    ) if run_ids else []
+    runs = store.xsearch_runs(run_ids)
     posts: dict[str, list[dict]] = {"open": [], "curated": []}
     for r in links:
         posts.setdefault(r["query_mode"], []).append({

@@ -1,4 +1,4 @@
-"""Structured (SQL) + unstructured (vector) retrieval over the Snowflake corpus."""
+"""Structured (SQL) + unstructured (vector) retrieval over the stored corpus (vector ranking needs Snowflake)."""
 from __future__ import annotations
 
 from datetime import timedelta
@@ -7,14 +7,10 @@ from idt import config, sentiment_read
 from idt.model.distribution import prob_above
 from idt.model.sentiment import label_for
 from idt.rag.parse import Query
-from idt.store import snowflake as store
+from idt.store import active as store
 
 MAX_EVENTS = 6
 MAX_POSTS = 8
-
-
-def _in(values: list[str]) -> str:
-    return ",".join(["%s"] * len(values))
 
 
 def _median(quantiles: list[dict] | None) -> float | None:
@@ -30,23 +26,7 @@ def _p(curve: list[dict] | None, level: float) -> float | None:
 
 def events(q: Query) -> list[dict]:
     """Shift events in the window, most relevant to the question first, with before/after numbers."""
-    venue_sql = "AND e.venue = %s" if q.venue else ""
-    rows = store.query(
-        f"""WITH qv AS (SELECT AI_EMBED(%s, %s) AS v)
-            SELECT e.event_id, e.asset, e.venue, e.resolution_date, e.window_start, e.window_end, e.level,
-                   e.d_median, e.d_p_above_spot, e.wasserstein, e.reasons, e.prev_snapshot_id, e.snapshot_id,
-                   e.xsearch_status, s1.source,
-                   s0.stats_json:quantiles AS prev_q, s1.stats_json:quantiles AS now_q,
-                   s0.curve_json AS prev_curve, s1.curve_json AS now_curve,
-                   VECTOR_COSINE_SIMILARITY(e.embedding, qv.v) AS sim
-            FROM SHIFT_EVENTS e
-            JOIN SNAPSHOTS s0 ON s0.snapshot_id = e.prev_snapshot_id
-            JOIN SNAPSHOTS s1 ON s1.snapshot_id = e.snapshot_id, qv
-            WHERE e.asset IN ({_in(q.assets)}) AND e.window_end BETWEEN %s AND %s {venue_sql}
-            ORDER BY sim DESC NULLS LAST, ABS(e.d_p_above_spot) DESC NULLS LAST
-            LIMIT {MAX_EVENTS}""",
-        (config.EMBED_MODEL, q.text, *q.assets, q.start, q.end, *([q.venue] if q.venue else [])),
-    )
+    rows = store.search_events(q.text, q.assets, q.start, q.end, q.venue, MAX_EVENTS)
     out = []
     for r in rows:
         level = r["level"]
@@ -71,31 +51,13 @@ def events(q: Query) -> list[dict]:
 def posts(q: Query, event_ids: list[str]) -> list[dict]:
     """Top posts by cosine similarity, restricted to posts retrieved for this asset's shifts in the window."""
     lookback = timedelta(minutes=config.XSEARCH_LOOKBACK_MINUTES)
-    scope = (f"ep.event_id IN ({_in(event_ids)})" if event_ids
-             else f"e.asset IN ({_in(q.assets)}) AND e.window_end BETWEEN %s AND %s")
-    scope_params = tuple(event_ids) if event_ids else (*q.assets, q.start, q.end)
-    rows = store.query(
-        f"""WITH qv AS (SELECT AI_EMBED(%s, %s) AS v),
-            linked AS (
-                SELECT ep.post_id, ARRAY_AGG(DISTINCT ep.query_mode) AS modes, BOOLOR_AGG(ep.in_window) AS in_window,
-                       ARRAY_AGG(DISTINCT ep.event_id) AS event_ids
-                FROM EVENT_POSTS ep JOIN SHIFT_EVENTS e ON e.event_id = ep.event_id
-                WHERE {scope}
-                GROUP BY ep.post_id)
-            SELECT p.post_id, p.url, p.author, p.posted_at, p.text, p.text_source, l.modes, l.in_window, l.event_ids,
-                   p.sentiment_json,
-                   VECTOR_COSINE_SIMILARITY(p.embedding, qv.v) AS sim
-            FROM POSTS p JOIN linked l ON l.post_id = p.post_id, qv
-            WHERE p.embedding IS NOT NULL AND p.posted_at BETWEEN %s AND %s
-            ORDER BY sim DESC
-            LIMIT {MAX_POSTS}""",
-        (config.EMBED_MODEL, q.text, *scope_params, q.start - lookback, q.end),
-    )
+    rows = store.search_posts(q.text, q.assets, q.start, q.end, event_ids, q.start - lookback, MAX_POSTS)
     asset = q.assets[0] if len(q.assets) == 1 else None
     return [{k: v for k, v in {**r, "posted_at": r["posted_at"].isoformat(),
                                "sentiment": label_for(r["sentiment_json"], asset) if asset else None}.items()
              if k != "sentiment_json"}
-            for r in rows if r["sim"] >= config.RAG_SIMILARITY_FLOOR]
+            # sim is None without embeddings (SQLite store): keep the posts, ranked in-window and newest first.
+            for r in rows if r["sim"] is None or r["sim"] >= config.RAG_SIMILARITY_FLOOR]
 
 
 def current_state(q: Query) -> list[dict]:

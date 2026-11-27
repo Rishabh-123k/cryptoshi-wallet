@@ -3,3 +3,8 @@
 __pycache__/
 idt/truemarkets-org-api-key-b4adc860.json
 truemarkets-*.json
+# Local SQLite store (fallback when Snowflake is unreachable)
+/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

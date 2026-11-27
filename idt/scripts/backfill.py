@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from idt import backfill  # noqa: E402
-from idt.store import snowflake as store  # noqa: E402
+from idt.store import active as store  # noqa: E402
 
 
 def main() -> None:
@@ -24,7 +24,7 @@ def main() -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
     store.ensure_schema()
-    existing = store.query("SELECT COUNT(*) AS n FROM SNAPSHOTS WHERE source = 'backfill'")[0]["n"]
+    existing = store.count_backfill()
     if existing and not args.replace:
         sys.exit(f"{existing} backfill snapshots already exist; pass --replace to rebuild them")
     if existing:

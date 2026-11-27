@@ -20,7 +20,7 @@ from idt.model.ladder import Contract, build_ladder
 from idt.snapshots import Snapshotter
 from idt.sources import kalshi, polymarket
 from idt.sources.truemarkets_client import SPOT_HISTORY_SYMBOL, spot_history
-from idt.store import snowflake as store
+from idt.store import active as store
 
 log = logging.getLogger(__name__)
 

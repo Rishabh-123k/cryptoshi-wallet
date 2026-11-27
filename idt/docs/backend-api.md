@@ -287,6 +287,25 @@ Watchlisted symbols are kept priced by the server's batch poller.
 
 ## Engine (proxied unchanged at `/api/idt/*`, public GETs)
 
+### Store backend (Snowflake or SQLite)
+The engine stores snapshots, shift events, posts and the trade journal in Snowflake when it can reach it, and in SQLite (`idt/data/idt.sqlite`, gitignored) otherwise. `IDT_STORE` picks the mode:
+
+| `IDT_STORE` | Behaviour |
+|---|---|
+| `auto` (default) | Try Snowflake once (login timeout `SNOWFLAKE_LOGIN_TIMEOUT`, 8 s). A failure is cached for `STORE_RETRY_SECONDS` (600 s) and SQLite serves every call meanwhile. A connection lost mid-call is retried on SQLite. |
+| `snowflake` | Snowflake only. When it's unreachable, store-backed routes answer `503 {"detail": "journal storage is unavailable: …", "code": "store_unavailable"}`. |
+| `sqlite` | SQLite only. |
+
+- Store-backed responses (`/internal/journal`, `/internal/trades/total`, `/internal/evidence/version`, `/api/idt/evidence`, `/api/idt/shifts`, `/api/idt/shifts/:id`, `/api/idt/ask`) carry an `X-IDT-Store: sqlite | snowflake` header. The dict bodies of evidence, ask, trades total and evidence version also carry `"store"`. The journal stays a bare list.
+- `GET /internal/store` returns `{ mode, store, snowflake_down_reason }`.
+- On SQLite, Cortex isn't available:
+  - Nothing is embedded or sentiment-scored, so `sentiment` labels are `null`.
+  - Ask ranks shift events by the size of the probability move and posts by in-window first, then newest. `similarity`/`sim` is `null`.
+  - When `AI_COMPLETE` can't run, ask returns `degraded: true`, no written answer, and the numbers and posts it found.
+  - Evidence fills from live venues: an empty or stale store starts a background snapshot (`refreshing: true`), and the next poll has ladders.
+- `/internal/trades/total` (the cumulative cap) adds SQLite's live trades to Snowflake's, so trades made during an outage still count.
+- Data written to SQLite during an outage is not copied back to Snowflake.
+
 ### `GET /api/idt/stocks/ladder?underlying=AAPL&horizon=next&symbol=AAPLX`
 
 `horizon` takes one of three forms:

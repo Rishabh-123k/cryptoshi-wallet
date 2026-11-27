@@ -50,6 +50,12 @@ EMBED_DIM = 1024
 COMPLETE_MODEL = os.getenv("COMPLETE_MODEL", "llama3.3-70b")
 RAG_SIMILARITY_FLOOR = _f("RAG_SIMILARITY_FLOOR", 0.3)
 
+# Store backend: auto tries Snowflake once (short login timeout), caches a failure, and falls back to SQLite.
+IDT_STORE = os.getenv("IDT_STORE", "auto").lower()
+IDT_SQLITE_PATH = os.getenv("IDT_SQLITE_PATH", str(ROOT / "data" / "idt.sqlite"))
+SNOWFLAKE_LOGIN_TIMEOUT = int(_f("SNOWFLAKE_LOGIN_TIMEOUT", 8))
+STORE_RETRY_SECONDS = _f("STORE_RETRY_SECONDS", 600)
+
 CURATED_HANDLES = [
     h.strip()
     for h in os.getenv("CURATED_HANDLES", "coinbase,binance,WatcherGuru,DocumentingBTC,tier10k").split(",")

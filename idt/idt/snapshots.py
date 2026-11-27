@@ -1,4 +1,4 @@
-"""Periodic snapshots -> Snowflake, shift detection, and x_search for shift windows."""
+"""Periodic snapshots -> the store (Snowflake or SQLite), shift detection, and x_search for shift windows."""
 from __future__ import annotations
 
 import logging
@@ -9,7 +9,7 @@ from idt import config, engine
 from idt.model.distribution import prob_above
 from idt.model.shift import Thresholds, compare, reasons, strike_overlap
 from idt.sources import xsearch
-from idt.store import snowflake as store
+from idt.store import active as store
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ class Snapshotter:
         for asset in ASSETS:
             for s in store.latest_snapshots(asset):
                 self.prev[_key(s)] = (s["snapshot_id"], s, datetime.fromisoformat(s["taken_at"]))
-        log.info("warmed %d ladders from Snowflake", len(self.prev))
+        log.info("warmed %d ladders from the %s store", len(self.prev), store.name())
 
     def tick(self) -> dict:
         run_id = store.new_id()

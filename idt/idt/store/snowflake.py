@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import threading
-import uuid
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Iterator
@@ -12,6 +11,10 @@ import snowflake.connector
 from snowflake.connector import DictCursor
 
 from idt import config
+from idt.store.common import (LIVE_TRADE_STATUSES_EXCLUDED, STAT_KEYS, CortexUnavailable,  # noqa: F401
+                              StoreUnavailable, new_id, snapshot_text)
+
+NAME = "snowflake"
 
 DDL = [
     f"""CREATE TABLE IF NOT EXISTS SNAPSHOTS (
@@ -47,24 +50,39 @@ DDL = [
 _local = threading.local()
 
 
-def new_id() -> str:
-    return uuid.uuid4().hex
+def configured() -> bool:
+    return bool(config.SNOWFLAKE.get("account") and config.SNOWFLAKE.get("user"))
 
 
 def connect():
+    """This thread's connection. Any failure to log in surfaces as StoreUnavailable so callers can fall back."""
     conn = getattr(_local, "conn", None)
     if conn is None or conn.is_closed():
+        if not configured():
+            raise StoreUnavailable("Snowflake isn't configured (SNOWFLAKE_ACCOUNT / SNOWFLAKE_USER unset)")
         params = {k: v for k, v in config.SNOWFLAKE.items() if v}
-        conn = snowflake.connector.connect(**params, client_session_keep_alive=True)
+        try:
+            conn = snowflake.connector.connect(**params, client_session_keep_alive=True,
+                                               login_timeout=config.SNOWFLAKE_LOGIN_TIMEOUT)
+        except Exception as e:  # noqa: BLE001 - auth (390913 trial ended), network and config errors alike
+            raise StoreUnavailable(f"Snowflake login failed: {e}") from e
         _local.conn = conn
     return conn
 
 
+def probe() -> None:
+    connect()
+
+
 @contextmanager
 def cursor(dict_rows: bool = False) -> Iterator[Any]:
-    cur = connect().cursor(DictCursor) if dict_rows else connect().cursor()
+    conn = connect()
+    cur = conn.cursor(DictCursor) if dict_rows else conn.cursor()
     try:
         yield cur
+    except snowflake.connector.errors.OperationalError as e:
+        _local.conn = None
+        raise StoreUnavailable(f"Snowflake connection lost: {e}") from e
     finally:
         cur.close()
 
@@ -93,27 +111,6 @@ def ensure_schema() -> None:
         for col in ("customer_id STRING", "evidence_json VARIANT", "updated_at TIMESTAMP_TZ", "error STRING",
                     "symbol STRING", "asset_class STRING", "view_json VARIANT", "view_outcome_json VARIANT"):
             cur.execute(f"ALTER TABLE TRADES ADD COLUMN IF NOT EXISTS {col}")
-
-
-def snapshot_text(d: dict, taken_at: datetime) -> str:
-    """Short text rendering of a snapshot's stats, embedded for retrieval."""
-    def money(v):
-        return "n/a" if v is None else f"${v:,.0f}" if v >= 10_000 else f"${v:,.2f}"
-    q = {round(x["q"], 2): (money(x["value"]) if x["value"] is not None else x["bound"]) for x in d["quantiles"]}
-    p = d.get("p_above_spot")
-    parts = [
-        f"{d['asset']} {d['venue']} price ladder resolving {d['resolution_at']}, snapshot taken {taken_at.isoformat()}.",
-        f"True Markets spot {money(d.get('spot_mid'))}.",
-    ]
-    if p:
-        parts.append(f"Market-implied probability {d['asset']} finishes above spot: {p['prob']:.1%}.")
-    parts.append(f"Median {q.get(0.5)}, 10th percentile {q.get(0.1)}, 90th percentile {q.get(0.9)}, "
-                 f"interquartile range {money(d['iqr'])}, implied mean {money(d['mean'])}.")
-    parts.append(f"Coherence correction {d['coherence_score']:.4f}.")
-    return " ".join(parts)
-
-
-STAT_KEYS = ("quantiles", "buckets", "mean", "mean_assumption", "iqr", "iqr_over_median", "p_above_spot", "overround")
 
 
 def insert_snapshots(run_id: str, items: list[tuple[str, dict]], spot: dict | None, taken_at: datetime,
@@ -276,9 +273,6 @@ def embed_pending() -> None:
                     "WHERE sentiment_json IS NULL AND text IS NOT NULL")
 
 
-LIVE_TRADE_STATUSES_EXCLUDED = ("failed", "canceled", "rejected")
-
-
 def insert_trade(t: dict) -> None:
     with cursor() as cur:
         cur.execute(
@@ -344,3 +338,140 @@ def journal(customer_id: str, limit: int = 100) -> list[dict]:
            ORDER BY t.created_at DESC LIMIT %s""",
         (customer_id, limit),
     )
+
+
+# Read models used by evidence, shifts and ask. The SQLite store implements the same functions.
+
+def shift_event_exists(event_id: str, asset: str) -> bool:
+    return bool(query("SELECT 1 FROM SHIFT_EVENTS WHERE event_id = %s AND asset = %s", (event_id, asset)))
+
+
+def count_backfill() -> int:
+    return int(query("SELECT COUNT(*) AS n FROM SNAPSHOTS WHERE source = 'backfill'")[0]["n"])
+
+
+def latest_event(asset: str) -> dict | None:
+    rows = query(
+        """SELECT e.event_id, e.venue, e.resolution_date, e.window_start, e.window_end, e.level, e.reasons,
+                  e.xsearch_status, s0.curve_json AS prev_curve, s1.curve_json AS now_curve, s1.source
+           FROM SHIFT_EVENTS e
+           JOIN SNAPSHOTS s0 ON s0.snapshot_id = e.prev_snapshot_id
+           JOIN SNAPSHOTS s1 ON s1.snapshot_id = e.snapshot_id
+           WHERE e.asset = %s AND e.window_end > DATEADD(hour, -24, CURRENT_TIMESTAMP())
+           ORDER BY (e.xsearch_status = 'done') DESC, e.window_end DESC LIMIT 1""",
+        (asset,),
+    )
+    return rows[0] if rows else None
+
+
+def event_top_posts(event_id: str, limit: int = 4) -> list[dict]:
+    return query(
+        f"""SELECT DISTINCT p.post_id, p.url, p.author, p.posted_at, p.text, ep.in_window, p.sentiment_json
+           FROM EVENT_POSTS ep JOIN POSTS p ON p.post_id = ep.post_id
+           WHERE ep.event_id = %s AND p.text IS NOT NULL
+           ORDER BY ep.in_window DESC, p.posted_at DESC LIMIT {int(limit)}""",
+        (event_id,),
+    )
+
+
+def list_shift_rows(asset: str, since: datetime) -> list[dict]:
+    return query(
+        """SELECT e.event_id, e.asset, e.venue, e.resolution_date, e.window_start, e.window_end, e.level,
+                  e.d_median, e.d_p_above_spot, e.wasserstein, e.reasons, e.xsearch_status, s1.source,
+                  s0.stats_json:quantiles AS prev_q, s1.stats_json:quantiles AS now_q,
+                  s0.curve_json AS prev_curve, s1.curve_json AS now_curve,
+                  (SELECT COUNT(DISTINCT post_id) FROM EVENT_POSTS ep WHERE ep.event_id = e.event_id) AS n_posts
+           FROM SHIFT_EVENTS e
+           JOIN SNAPSHOTS s0 ON s0.snapshot_id = e.prev_snapshot_id
+           JOIN SNAPSHOTS s1 ON s1.snapshot_id = e.snapshot_id
+           WHERE e.asset = %s AND e.window_end >= %s
+           ORDER BY e.window_end DESC""",
+        (asset, since),
+    )
+
+
+def shift_event(event_id: str) -> dict | None:
+    rows = query("SELECT * EXCLUDE embedding FROM SHIFT_EVENTS WHERE event_id = %s", (event_id,))
+    return rows[0] if rows else None
+
+
+def event_links(event_id: str) -> list[dict]:
+    return query(
+        """SELECT ep.query_mode, ep.in_window, ep.run_id, p.post_id, p.url, p.author, p.posted_at, p.text, p.text_source,
+                  p.sentiment_json
+           FROM EVENT_POSTS ep JOIN POSTS p ON p.post_id = ep.post_id
+           WHERE ep.event_id = %s ORDER BY p.posted_at""",
+        (event_id,),
+    )
+
+
+def xsearch_runs(run_ids: list[str]) -> list[dict]:
+    if not run_ids:
+        return []
+    return query(
+        f"""SELECT run_id, query_mode, model, grok_summary, search_from, search_to, handles, error,
+                   ARRAY_SIZE(citations) AS n_citations
+            FROM XSEARCH_RUNS WHERE run_id IN ({','.join(['%s'] * len(run_ids))})""",
+        tuple(run_ids),
+    )
+
+
+def _in(values: list) -> str:
+    return ",".join(["%s"] * len(values))
+
+
+def search_events(text: str, assets: list[str], start: datetime, end: datetime, venue: str | None,
+                  limit: int) -> list[dict]:
+    """Shift events in the window, ranked by AI_EMBED similarity to the question."""
+    venue_sql = "AND e.venue = %s" if venue else ""
+    return query(
+        f"""WITH qv AS (SELECT AI_EMBED(%s, %s) AS v)
+            SELECT e.event_id, e.asset, e.venue, e.resolution_date, e.window_start, e.window_end, e.level,
+                   e.d_median, e.d_p_above_spot, e.wasserstein, e.reasons, e.prev_snapshot_id, e.snapshot_id,
+                   e.xsearch_status, s1.source,
+                   s0.stats_json:quantiles AS prev_q, s1.stats_json:quantiles AS now_q,
+                   s0.curve_json AS prev_curve, s1.curve_json AS now_curve,
+                   VECTOR_COSINE_SIMILARITY(e.embedding, qv.v) AS sim
+            FROM SHIFT_EVENTS e
+            JOIN SNAPSHOTS s0 ON s0.snapshot_id = e.prev_snapshot_id
+            JOIN SNAPSHOTS s1 ON s1.snapshot_id = e.snapshot_id, qv
+            WHERE e.asset IN ({_in(assets)}) AND e.window_end BETWEEN %s AND %s {venue_sql}
+            ORDER BY sim DESC NULLS LAST, ABS(e.d_p_above_spot) DESC NULLS LAST
+            LIMIT {int(limit)}""",
+        (config.EMBED_MODEL, text, *assets, start, end, *([venue] if venue else [])),
+    )
+
+
+def search_posts(text: str, assets: list[str], start: datetime, end: datetime, event_ids: list[str],
+                 posted_from: datetime, limit: int) -> list[dict]:
+    """Posts linked to the window's shifts, ranked by AI_EMBED similarity to the question."""
+    scope = (f"ep.event_id IN ({_in(event_ids)})" if event_ids
+             else f"e.asset IN ({_in(assets)}) AND e.window_end BETWEEN %s AND %s")
+    scope_params = tuple(event_ids) if event_ids else (*assets, start, end)
+    return query(
+        f"""WITH qv AS (SELECT AI_EMBED(%s, %s) AS v),
+            linked AS (
+                SELECT ep.post_id, ARRAY_AGG(DISTINCT ep.query_mode) AS modes, BOOLOR_AGG(ep.in_window) AS in_window,
+                       ARRAY_AGG(DISTINCT ep.event_id) AS event_ids
+                FROM EVENT_POSTS ep JOIN SHIFT_EVENTS e ON e.event_id = ep.event_id
+                WHERE {scope}
+                GROUP BY ep.post_id)
+            SELECT p.post_id, p.url, p.author, p.posted_at, p.text, p.text_source, l.modes, l.in_window, l.event_ids,
+                   p.sentiment_json,
+                   VECTOR_COSINE_SIMILARITY(p.embedding, qv.v) AS sim
+            FROM POSTS p JOIN linked l ON l.post_id = p.post_id, qv
+            WHERE p.embedding IS NOT NULL AND p.posted_at BETWEEN %s AND %s
+            ORDER BY sim DESC
+            LIMIT {int(limit)}""",
+        (config.EMBED_MODEL, text, *scope_params, posted_from, end),
+    )
+
+
+def complete(prompt: str) -> str:
+    """One AI_COMPLETE call (Snowflake Cortex)."""
+    raw = query("SELECT AI_COMPLETE(%s, %s, {'temperature': 0, 'max_tokens': 400}) AS r",
+                (config.COMPLETE_MODEL, prompt))[0]["r"]
+    try:
+        return json.loads(raw) if isinstance(raw, str) and raw.startswith('"') else str(raw)
+    except ValueError:
+        return str(raw)

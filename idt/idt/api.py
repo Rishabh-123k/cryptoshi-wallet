@@ -6,12 +6,14 @@ from datetime import datetime, timezone
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from idt import engine, evidence, queries, stocks, views
 from idt.rag import answer
-from idt.store import snowflake as store
+from idt.store import active as store
+from idt.store.common import StoreUnavailable
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger(__name__)
@@ -21,6 +23,22 @@ CRYPTO_ASSETS = ("BTC", "ETH")
 ASSETS = CRYPTO_ASSETS
 
 app = FastAPI(title="IDT engine")
+
+STORE_HEADER = "X-IDT-Store"
+
+
+@app.exception_handler(StoreUnavailable)
+def store_unavailable(_: Request, e: StoreUnavailable) -> JSONResponse:
+    """Only reachable with IDT_STORE=snowflake (auto falls back to SQLite): a clear 503, never a 500."""
+    return JSONResponse(status_code=503, content={"detail": f"journal storage is unavailable: {e}",
+                                                  "code": "store_unavailable"})
+
+
+def _tag(response: Response) -> str:
+    """Reports the backend serving this request, as a header (list bodies stay lists)."""
+    name = store.name()
+    response.headers[STORE_HEADER] = name
+    return name
 
 
 def resolve_asset(asset: str) -> tuple[Literal["crypto", "stock"], str]:
@@ -55,6 +73,12 @@ def _stock_call(fn, *args):
 @app.get("/api/idt/health")
 def health() -> dict:
     return {"ok": True}
+
+
+@app.get("/internal/store")
+def store_status(response: Response) -> dict:
+    _tag(response)
+    return store.status()
 
 
 @app.get("/api/idt/ladders")
@@ -92,12 +116,15 @@ def stock_contracts(underlying: str, horizon: str = "next", symbol: str | None =
 
 
 @app.get("/api/idt/shifts")
-def shifts(asset: str = "BTC", hours: float = Query(24, gt=0, le=24 * 14)) -> list[dict]:
-    return queries.list_shifts(_asset(asset), hours)
+def shifts(response: Response, asset: str = "BTC", hours: float = Query(24, gt=0, le=24 * 14)) -> list[dict]:
+    a = _asset(asset)
+    _tag(response)
+    return queries.list_shifts(a, hours)
 
 
 @app.get("/api/idt/shifts/{event_id}")
-def shift(event_id: str) -> dict:
+def shift(event_id: str, response: Response) -> dict:
+    _tag(response)
     d = queries.shift_detail(event_id)
     if d is None:
         raise HTTPException(404, "no such shift event")
@@ -105,8 +132,10 @@ def shift(event_id: str) -> dict:
 
 
 @app.get("/api/idt/evidence")
-def get_evidence(asset: str = "BTC") -> dict:
-    return evidence.evidence(_asset(asset))
+def get_evidence(response: Response, asset: str = "BTC") -> dict:
+    a = _asset(asset)
+    _tag(response)
+    return evidence.evidence(a)
 
 
 # /internal/* is called only by the app server (the browser proxy forwards /api/idt/* alone).
@@ -118,8 +147,9 @@ def cefi_quote(asset: str, side: Literal["buy", "sell"], usd: float = Query(gt=0
 
 
 @app.get("/internal/evidence/version")
-def evidence_version(asset: str) -> dict:
-    return {"asset": _asset(asset), "version": evidence.version(_asset(asset))}
+def evidence_version(asset: str, response: Response) -> dict:
+    a = _asset(asset)
+    return {"asset": a, "version": evidence.version(a), "store": _tag(response)}
 
 
 class ViewIn(BaseModel):
@@ -170,7 +200,7 @@ def record_trade(t: TradeIn) -> dict:
     snap = store.snapshot_meta(t.snapshot_id)
     if not snap or snap["asset"] != asset or snap["source"] != "live" or snap["run_id"] != t.version:
         raise HTTPException(409, "evidence snapshot doesn't match the confirmed evidence version")
-    if t.event_id and not store.query("SELECT 1 FROM SHIFT_EVENTS WHERE event_id = %s AND asset = %s", (t.event_id, asset)):
+    if t.event_id and not store.shift_event_exists(t.event_id, asset):
         raise HTTPException(409, "unknown shift event for this asset")
     ev = evidence.evidence(asset)
     store.insert_trade({**t.model_dump(), "asset": asset, "view": _view_json(t.view), "evidence": {
@@ -191,8 +221,8 @@ def patch_trade(trade_id: str, u: TradeUpdate) -> dict:
 
 
 @app.get("/internal/trades/total")
-def trades_total() -> dict:
-    return {"total_usd": store.live_trades_total_usd()}
+def trades_total(response: Response) -> dict:
+    return {"total_usd": store.live_trades_total_usd(), "store": _tag(response)}
 
 
 def _iso(v) -> str | None:
@@ -215,7 +245,8 @@ def journal_view(r: dict, now: datetime, price_at=stocks.price_at) -> dict | Non
 
 
 @app.get("/internal/journal")
-def get_journal(customer_id: str) -> list[dict]:
+def get_journal(customer_id: str, response: Response) -> list[dict]:
+    _tag(response)
     out = []
     now = datetime.now(timezone.utc)
     for r in store.journal(customer_id):
@@ -239,5 +270,6 @@ class AskBody(BaseModel):
 
 
 @app.post("/api/idt/ask")
-def ask(body: AskBody) -> dict:
+def ask(body: AskBody, response: Response) -> dict:
+    _tag(response)
     return answer.ask(body.question)

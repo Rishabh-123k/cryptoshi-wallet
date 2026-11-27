@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from idt import config  # noqa: E402
 from idt.snapshots import Snapshotter  # noqa: E402
-from idt.store import snowflake as store  # noqa: E402
+from idt.store import active as store  # noqa: E402
 
 
 def main() -> None:
