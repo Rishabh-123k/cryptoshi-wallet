@@ -317,6 +317,36 @@ export function orderStockGroups<G extends { underlying: string; price: string |
   return groups.map((g, i) => ({ g, i, r: rank(g) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.g);
 }
 
+export interface BestListing<L> {
+  /** The cheapest listing this wallet can order, among those with a live price; null when none qualifies. */
+  best: L | null;
+  /** Each priced listing's premium over the best, in basis points (0 for the best); null when it can't be compared. */
+  spreadBps: Map<string, number | null>;
+}
+
+/** Picks the cheapest orderable listing of one underlying and the spread of every other listing against it. */
+export function bestListing<L extends { id: string; orderable: boolean; price?: string | null }>(listings: readonly L[]): BestListing<L> {
+  let best: L | null = null;
+  for (const l of listings) {
+    const p = livePriceOrNull(l.price);
+    if (!l.orderable || p === null) continue;
+    if (best === null || Number(p) < Number(best.price)) best = l;
+  }
+  const spreadBps = new Map<string, number | null>();
+  const base = best ? Number(best.price) : null;
+  for (const l of listings) {
+    const p = livePriceOrNull(l.price);
+    spreadBps.set(l.id, base === null || p === null ? null : Math.round(((Number(p) - base) / base) * 10_000));
+  }
+  return { best, spreadBps };
+}
+
+/** "+12 bps", "−3 bps", "0 bps". */
+export function formatBps(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return "—";
+  return `${bps > 0 ? "+" : bps < 0 ? "−" : ""}${Math.abs(bps).toLocaleString("en-US")} bps`;
+}
+
 /** Dry-run orders get server ids prefixed "dryrun-"; anything carrying one must be labelled simulated. */
 export function isSimulatedOrderId(id: string | null | undefined): boolean {
   return typeof id === "string" && id.startsWith("dryrun-");

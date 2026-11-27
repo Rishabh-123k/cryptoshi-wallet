@@ -3,6 +3,11 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 14:56 — frontend-agent — feat(web): best listing on asset Overview; QuickTrade buys it by default
+- `idt/app/web/src/format.ts`: `bestListing` (cheapest orderable listing with a live price, plus every listing's spread against it in bps) and `formatBps`.
+- `web/src/pages/AssetDetail.tsx`: "Listings across issuers" highlights the best listing with a "best price" badge and a green rule, shows each other listing's spread (+/− bps, coloured) and the widest spread in the header, with a one-line definition under the card. The Overview Buy button opens QuickTrade on the best orderable listing (falling back to the page's listing when nothing is priced); Sell opens the listing actually held.
+- Tests: `web/src/bestListing.test.ts` (4). npm test 302/302, typecheck clean. /asset/AAPLX checked in a navigation-only screenshot (AAPLC on Base best at $357.94; AAPLON +3 bps, AAPLX +39 bps).
+
 ## 2026-11-27 14:55 — backend-agent — feat(ramps): top-ups and cash-outs through True Markets ramps on /add-funds
 - `idt/app/server/tm/gateway.ts`, `tm/types.ts`, `tm/errors.ts`: wrappers for `POST/GET /ramps`, `GET /ramps/{id}`, `POST /ramps/{id}/prepare` and `/execute` (on-behalf-of, same tmFetch pattern); RampDetail and friends; `metadata` on the error envelope.
 - `server/ramps.ts` (new): providers (onramp PayPal/Apple Pay/Google Pay/Coinbase, offramp PayPal/Coinbase) and `mapRampError`: phone verification, provider terms, min/max limits, guest-checkout limits, region, balance and rate limits mapped to codes and plain messages.

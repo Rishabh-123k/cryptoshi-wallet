@@ -23,7 +23,7 @@ import {
   TextButton,
   WatchStar,
 } from "../components/ui.tsx";
-import { livePriceOrNull, bucketUnit, cents, chainName, contractLabel, isPositiveDecimal, issuerLabel, sanitizeDecimal, tokenAmount, toRatio, usd, viewProb } from "../format.ts";
+import { bestListing, formatBps, livePriceOrNull, bucketUnit, cents, chainName, contractLabel, isPositiveDecimal, issuerLabel, sanitizeDecimal, tokenAmount, toRatio, usd, viewProb } from "../format.ts";
 import { useDebounced, useLivePrices, useNow, usePreparedFlow } from "../hooks.ts";
 import {
   EVIDENCE_ASSET,
@@ -124,26 +124,52 @@ function CandleCard({ symbol, window, onWindow }: { symbol: string; window: Cand
 }
 
 function ListingsCard({ listings, current }: { listings: CatalogListing[]; current: string }) {
+  const { best, spreadBps } = bestListing(listings);
+  const others = listings.filter((l) => l !== best && spreadBps.get(l.id) !== null);
+  const widest = others.length ? Math.max(...others.map((l) => Math.abs(spreadBps.get(l.id)!))) : null;
   return (
     <Card className="flex flex-col px-6 py-5">
-      <h2 className="m-0 mb-2 text-[17px] font-bold">Listings across issuers</h2>
-      {listings.map((l) => (
-        <Link
-          key={l.id}
-          to={`/asset/${encodeURIComponent(l.symbol)}`}
-          aria-current={l.symbol === current ? "page" : undefined}
-          className={`grid grid-cols-[1fr_1fr_1fr_auto] items-center gap-3 border-b border-line py-2.5 text-sm text-text no-underline last:border-0 ${
-            l.symbol === current ? "font-bold" : ""
-          }`}
-        >
-          <Mono>{l.symbol}</Mono>
-          <span className="text-muted">
-            {issuerLabel(l.issuer)} · {l.chain ? chainName(l.chain) : l.venue}
-          </span>
-          <Mono className="text-right">{usd(livePriceOrNull(l.price))}</Mono>
-          {l.orderable ? <Badge tone="up">tradeable</Badge> : <Badge title={l.unavailable_reason ?? undefined}>view only</Badge>}
-        </Link>
-      ))}
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 className="m-0 text-[17px] font-bold">Listings across issuers</h2>
+        {best && widest !== null && <span className="text-xs text-muted">vs best · spread up to {formatBps(widest).replace(/^[+−]/, "")}</span>}
+      </div>
+      {listings.map((l) => {
+        const isBest = l === best;
+        const spread = spreadBps.get(l.id);
+        return (
+          <Link
+            key={l.id}
+            to={`/asset/${encodeURIComponent(l.symbol)}`}
+            aria-current={l.symbol === current ? "page" : undefined}
+            className={`grid grid-cols-[4.75rem_minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-line py-2.5 text-sm text-text no-underline last:border-0 ${
+              l.symbol === current ? "font-bold" : ""
+            } ${isBest ? "-mx-2 border-l-2 border-l-up bg-up/5 px-2" : ""}`}
+          >
+            <Mono>{l.symbol}</Mono>
+            <span className="truncate text-muted">
+              {issuerLabel(l.issuer)} · {l.chain ? chainName(l.chain) : l.venue}
+            </span>
+            <span className="flex flex-col items-end">
+              <Mono>{usd(livePriceOrNull(l.price))}</Mono>
+              {best && !isBest && spread !== null && spread !== undefined && (
+                <Mono className={`text-[11px] font-normal whitespace-nowrap ${spread > 0 ? "text-down" : spread < 0 ? "text-up" : "text-muted"}`}>
+                  {formatBps(spread)}
+                </Mono>
+              )}
+            </span>
+            {isBest ? (
+              <Badge tone="up" title="Cheapest listing you can order from this wallet">
+                best price
+              </Badge>
+            ) : l.orderable ? (
+              <Badge tone="up">tradeable</Badge>
+            ) : (
+              <Badge title={l.unavailable_reason ?? undefined}>view only</Badge>
+            )}
+          </Link>
+        );
+      })}
+      {best && <span className="pt-2 text-xs text-faint">Best price = cheapest listing this wallet can order, at the live mid. Buy opens it.</span>}
     </Card>
   );
 }
@@ -497,12 +523,15 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
   const portfolio = usePortfolio();
   const quick = useQuickTrade();
   const guard = useTradeGuard();
-  const listing = detail.orderable ? detail : detail.listings.find((l) => l.orderable);
+  // Buy defaults to the best-priced orderable listing; without a live price it falls back to this page's listing.
+  const listing = bestListing(detail.listings).best ?? (detail.orderable ? detail : detail.listings.find((l) => l.orderable));
   const held = (portfolio.data?.balances ?? []).filter(
     (b) => Number(b.total) > 0 && detail.listings.some((l) => b.asset_id === l.id || (b.symbol.toUpperCase() === l.symbol.toUpperCase() && b.chain === l.chain)),
   );
   const holdingOf = (l: CatalogListing) => held.find((b) => b.asset_id === l.id || (b.symbol.toUpperCase() === l.symbol.toUpperCase() && b.chain === l.chain));
   const own = listing ? holdingOf(listing) : undefined;
+  // Sell what's actually held: the best listing if it's held, otherwise the first held orderable listing.
+  const sellListing = own && Number(own.available) > 0 ? listing : detail.listings.find((l) => l.orderable && Number(holdingOf(l)?.available ?? 0) > 0);
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex flex-col gap-1">
@@ -533,9 +562,9 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
             <Button
               variant="secondary"
               className="h-10 border-down/60 text-down hover:bg-down hover:text-ink"
-              disabled={!own || Number(own.available) <= 0}
-              title={own && Number(own.available) > 0 ? undefined : `You don't hold any ${listing.symbol}`}
-              onClick={() => quick.open({ symbol: listing.symbol, assetId: listing.id, side: "sell" })}
+              disabled={!sellListing}
+              title={sellListing ? `Sell ${sellListing.symbol}` : `You don't hold any ${detail.underlying}`}
+              onClick={() => sellListing && quick.open({ symbol: sellListing.symbol, assetId: sellListing.id, side: "sell" })}
             >
               Sell
             </Button>
@@ -547,7 +576,11 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
       ) : (
         <span className="text-sm text-muted">{detail.unavailable_reason ?? "None of these listings can be traded from this wallet."}</span>
       )}
-      {listing && listing.symbol !== detail.symbol && <span className="text-xs text-faint">Trades {listing.symbol}, the tradeable listing.</span>}
+      {listing && listing.symbol !== detail.symbol && (
+        <span className="text-xs text-faint">
+          Buys {listing.symbol}, the {bestListing(detail.listings).best === listing ? "best-priced" : "tradeable"} listing.
+        </span>
+      )}
       {listing?.asset_class === "stock" && (
         <span className="text-xs text-faint">Market orders only.{guard.data?.dry_run ? " Dry run is on, so stock orders are simulated." : ""}</span>
       )}
