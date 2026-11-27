@@ -3,8 +3,6 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
-  ApiError,
-  isPriceMoved,
   tradeErrorTitle,
   useAssets,
   useCancelOrder,
@@ -27,11 +25,12 @@ import {
   SettlementNotice,
   Spinner,
   Stat,
-  TextButton,
 } from "../components/ui.tsx";
-import { chainName, issuerLabel, fractionOf, holdings, isPositiveDecimal, relativeTime, sanitizeDecimal, tokenAmount, toRatio, usd, type Holding } from "../format.ts";
-import { useDebounced, useNow, usePreparedFlow } from "../hooks.ts";
-import type { AssetRow, CancelResult, CatalogListing, OpenOrder, OrderDetail, PreparedOrder } from "../types.ts";
+import { chainName, issuerLabel, fractionOf, holdings, relativeTime, sanitizeDecimal, tokenAmount, toRatio, usd, type Holding } from "../format.ts";
+import { useDebounced, useNow } from "../hooks.ts";
+import { useOrderTicket, type Side } from "../orderTicket.ts";
+import { OrderError } from "../components/QuickTrade.tsx";
+import type { AssetRow, CancelResult, CatalogListing, OpenOrder } from "../types.ts";
 import {
   EVIDENCE_ASSET,
   etDate,
@@ -47,9 +46,7 @@ import {
   type IdtAsset,
 } from "../idt.ts";
 
-type Side = "buy" | "sell";
 
-const ORDER_TERMINAL = ["complete", "failed", "canceled"] as const;
 const BUY_CHIPS = ["10", "25", "50"];
 const SELL_CHIPS = [25, 50, 75];
 
@@ -365,30 +362,20 @@ function Ticket({
   // BTC/ETH tokens journal against ladder evidence; any other token executes with just the confirm token.
   needsEvidence: boolean;
 }) {
-  const [amount, setAmount] = useState("");
-  const settled = useDebounced(amount, 400);
   const snapshot = evidence?.ladders.find((l) => ladderKey(l) === selection.ladderKey);
-  const { quote, settlement, flow, executeError, canConfirm, confirm, reset, retry } = usePreparedFlow<"order_id", PreparedOrder, OrderDetail>({
-    path: "/api/orders",
-    idKey: "order_id",
-    body: { asset_id: token.asset_id, side, amount: settled },
-    ready: isPositiveDecimal(settled),
-    terminal: ORDER_TERMINAL,
-    success: "complete",
-    refresh: true,
-    executeBody: (prepared) =>
-      prepared.confirm.evidence_required === false
-        ? { confirm_token: prepared.confirm.token, rationale: selection.rationale.trim() || undefined }
-        : {
-      confirm_token: prepared.confirm.token,
-      evidence: {
-        version: prepared.confirm.evidence_version,
-        snapshot_id: snapshot?.snapshot_id,
-        event_id: evidence?.event?.event_id ?? null,
-        cited_post_ids: selection.postIds.filter((id) => evidence?.event?.posts.some((p) => p.post_id === id)),
-        rationale: selection.rationale.trim() || undefined,
-      },
-    },
+  const { quote, settlement, flow, executeError, canSubmit, confirm, retry, amount, setAmount, settled, q, priceEach, done } = useOrderTicket({
+    assetId: token.asset_id,
+    side,
+    rationale: selection.rationale,
+    evidence: needsEvidence
+      ? (prepared) => ({
+          version: prepared.confirm.evidence_version,
+          snapshot_id: snapshot?.snapshot_id,
+          event_id: evidence?.event?.event_id ?? null,
+          cited_post_ids: selection.postIds.filter((id) => evidence?.event?.posts.some((p) => p.post_id === id)),
+          rationale: selection.rationale.trim() || undefined,
+        })
+      : undefined,
   });
   const confirmInfo = quote.data?.confirm;
   const evidenceMatches = !!confirmInfo?.evidence_version && confirmInfo.evidence_version === evidence?.version;
@@ -401,19 +388,11 @@ function Ticket({
       : quote.data && !evidenceMatches
         ? "Evidence just refreshed. Waiting for a quote bound to it…"
         : null;
-  const evidenceChanged = executeError instanceof ApiError && executeError.code === "evidence_changed";
   const status = settlement.data?.status;
-
-  function done() {
-    reset();
-    setAmount("");
-  }
 
   const buy = side === "buy";
   const available = buy ? cash?.available : position?.available;
   const decimals = buy ? 2 : (position?.decimals ?? 6);
-  const q = quote.data?.quote;
-  const priceEach = q && Number(q.qty_out) > 0 ? (buy ? Number(settled) / Number(q.qty_out) : Number(q.qty_out) / Number(settled)) : null;
 
   return (
     <Card className="flex flex-col gap-[18px] p-6">
@@ -498,22 +477,8 @@ function Ticket({
           {quote.data.simulated.source}. Nothing can be signed from it.
         </Banner>
       )}
-      {quote.error && !executeError && <Banner tone="error">{quote.error.message}</Banner>}
-      {executeError && (
-        <Banner
-          tone="error"
-          title={
-            evidenceChanged
-              ? "New evidence landed. Nothing was traded."
-              : isPriceMoved(executeError)
-                ? "Price moved and nothing was traded."
-                : undefined
-          }
-        >
-          {evidenceChanged ? executeError.message : isPriceMoved(executeError) ? "Review the quote again." : executeError.message}{" "}
-          <TextButton onClick={retry}>{isPriceMoved(executeError) || evidenceChanged ? "Review again" : "Try again"}</TextButton>
-        </Banner>
-      )}
+      {quote.error && !executeError && <OrderError err={quote.error} onRetry={retry} />}
+      {executeError && <OrderError err={executeError} onRetry={retry} />}
       {!flow && blocker && <span className="text-center text-xs text-amber">{blocker}</span>}
 
       {flow ? (
@@ -531,7 +496,7 @@ function Ticket({
       ) : (
         <Button
           className="mt-auto h-[54px] rounded-2xl text-base"
-          disabled={!canConfirm || amount !== settled || blocker !== null}
+          disabled={!canSubmit || blocker !== null}
           onClick={confirm}
         >
           Confirm {side}
@@ -610,7 +575,7 @@ function OpenOrders() {
   );
 }
 
-function Chip({ active, disabled, onClick, children }: { active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+export function Chip({ active, disabled, onClick, children }: { active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
       type="button"

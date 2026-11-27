@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, isPriceMoved, tradeErrorTitle, useMarketDetail, usePortfolio, useToggleWatch } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
+import { useQuickTrade } from "../components/QuickTrade.tsx";
 import { BucketPanels, focusDomain, Legend, SurvivalChart, TimeSeriesChart, type CurveSeries, type SeriesPoint } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
 import {
@@ -491,6 +492,7 @@ function tradeLink(l: CatalogListing, side: "buy" | "sell"): string {
 
 function PositionCard({ detail }: { detail: MarketDetail }) {
   const portfolio = usePortfolio();
+  const quick = useQuickTrade();
   const listing = detail.orderable ? detail : detail.listings.find((l) => l.orderable);
   const held = (portfolio.data?.balances ?? []).filter(
     (b) => Number(b.total) > 0 && detail.listings.some((l) => b.asset_id === l.id || (b.symbol.toUpperCase() === l.symbol.toUpperCase() && b.chain === l.chain)),
@@ -519,17 +521,24 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
         )}
       </div>
       {listing ? (
-        <div className="grid grid-cols-2 gap-2.5">
-          <ButtonLink to={tradeLink(listing, "buy")}>Buy</ButtonLink>
-          {own && Number(own.available) > 0 ? (
-            <ButtonLink to={tradeLink(listing, "sell")} variant="secondary">
-              Sell
-            </ButtonLink>
-          ) : (
-            <Button variant="secondary" disabled title={`You don't hold any ${listing.symbol}`}>
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <Button className="h-10 border-up bg-up text-ink hover:bg-up/90" onClick={() => quick.open({ symbol: listing.symbol, assetId: listing.id, side: "buy" })}>
+              Buy
+            </Button>
+            <Button
+              variant="secondary"
+              className="h-10 border-down/60 text-down hover:bg-down hover:text-ink"
+              disabled={!own || Number(own.available) <= 0}
+              title={own && Number(own.available) > 0 ? undefined : `You don't hold any ${listing.symbol}`}
+              onClick={() => quick.open({ symbol: listing.symbol, assetId: listing.id, side: "sell" })}
+            >
               Sell
             </Button>
-          )}
+          </div>
+          <Link to={tradeLink(listing, "buy")} className="text-xs text-muted">
+            Advanced order ticket →
+          </Link>
         </div>
       ) : (
         <span className="text-sm text-muted">{detail.unavailable_reason ?? "None of these listings can be traded from this wallet."}</span>

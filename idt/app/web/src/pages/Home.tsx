@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
+import { TradeButtons, useRowTradeKeys } from "../components/QuickTrade.tsx";
 import { useAssets, useMe, usePortfolio, usePortfolioHistory, useTransactions } from "../api.ts";
 import { TimeSeriesChart } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
 import type { HistoryWindow } from "../types.ts";
 import { Page } from "../components/AppShell.tsx";
 import { AssetTile, Banner, ButtonLink, Card, GridHorizon, Label, Mono, PriceChange, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
-import { chainName, describeTransaction, holdings, percent, relativeTime, signedUsd, tokenAmount, toRatio, usd } from "../format.ts";
+import { chainName, describeTransaction, holdings, type Holding, percent, relativeTime, signedUsd, tokenAmount, toRatio, usd } from "../format.ts";
 
 function greeting(hour = new Date().getHours()): string {
   if (hour < 12) return "Good morning";
@@ -53,7 +54,40 @@ function PnlCard() {
   );
 }
 
-const HOLDING_GRID = "grid grid-cols-[2.2fr_1.3fr_1fr_1fr_0.8fr] items-center";
+const HOLDING_GRID = "grid grid-cols-[2.2fr_1.3fr_1fr_1fr_0.8fr_1.3fr] items-center gap-2";
+
+function HoldingRow({ h, assetId }: { h: Holding; assetId?: string }) {
+  const navigate = useNavigate();
+  const held = Number(h.available) > 0;
+  const tradeKeys = useRowTradeKeys(h.cash ? null : { symbol: h.symbol, assetId }, held);
+  const go = () => !h.cash && navigate(`/asset/${encodeURIComponent(h.symbol)}`);
+  return (
+    <div
+      tabIndex={h.cash ? undefined : 0}
+      role={h.cash ? undefined : "link"}
+      aria-label={h.cash ? undefined : `${h.name}: B to buy${held ? ", S to sell" : ""}, Enter to open`}
+      onClick={go}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") go();
+        else tradeKeys(e);
+      }}
+      className={`${HOLDING_GRID} border-b border-line py-3.5 ${h.cash ? "" : "cursor-pointer hover:bg-hover focus-visible:bg-hover"}`}
+    >
+      <div className="flex items-center gap-3">
+        <AssetTile symbol={h.symbol} icon={h.icon} />
+        <span className="flex flex-col gap-0.5">
+          <span className="text-[15px] font-bold">{h.cash ? `Cash (${h.symbol})` : h.name}</span>
+          <span className="text-xs text-muted">{chainName(h.chain)}</span>
+        </span>
+      </div>
+      <Mono className="text-right text-sm">{tokenAmount(h.total, h.symbol)}</Mono>
+      <Mono className="text-right text-sm text-muted">{usd(h.price)}</Mono>
+      <Mono className="text-right text-sm">{usd(h.value)}</Mono>
+      <PriceChange ratio={h.change} className="text-right text-sm" />
+      <span className="flex justify-end">{!h.cash && <TradeButtons symbol={h.symbol} assetId={assetId} held={held} />}</span>
+    </div>
+  );
+}
 
 export function Home() {
   const me = useMe();
@@ -118,6 +152,7 @@ export function Home() {
             <span className="text-right">PRICE</span>
             <span className="text-right">VALUE</span>
             <span className="text-right">24H</span>
+            <span className="text-right">TRADE</span>
           </div>
           {portfolio.isLoading && (
             <div className="py-6">
@@ -125,19 +160,7 @@ export function Home() {
             </div>
           )}
           {rows.map((h) => (
-            <div key={`${h.symbol}:${h.chain}`} className={`${HOLDING_GRID} border-b border-line py-3.5`}>
-              <div className="flex items-center gap-3">
-                <AssetTile symbol={h.symbol} icon={h.icon} />
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[15px] font-bold">{h.cash ? `Cash (${h.symbol})` : h.name}</span>
-                  <span className="text-xs text-muted">{chainName(h.chain)}</span>
-                </span>
-              </div>
-              <Mono className="text-right text-sm">{tokenAmount(h.total, h.symbol)}</Mono>
-              <Mono className="text-right text-sm text-muted">{usd(h.price)}</Mono>
-              <Mono className="text-right text-sm">{usd(h.value)}</Mono>
-              <PriceChange ratio={h.change} className="text-right text-sm" />
-            </div>
+            <HoldingRow key={`${h.symbol}:${h.chain}`} h={h} assetId={assets.data?.find((a) => a.symbol === h.symbol && a.chain === h.chain)?.asset_id} />
           ))}
           {ready && !portfolio.isLoading && rows.length === 0 && (
             <p className="text-sm text-muted">

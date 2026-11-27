@@ -4,6 +4,7 @@ import { useEffect, type FormEvent, type ReactNode } from "react";
 import { Navigate, NavLink, Outlet, useNavigate } from "react-router";
 import { api, ApiError, useMe } from "../api.ts";
 import type { Profile } from "../types.ts";
+import { QuickTradeProvider } from "./QuickTrade.tsx";
 import { Banner, Button, Logo, Spinner } from "./ui.tsx";
 
 interface NavItem {
@@ -63,7 +64,7 @@ function useNavShortcuts() {
   const navigate = useNavigate();
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
       const item = NAV.find((n) => n.shortcut === e.key.toUpperCase());
@@ -145,7 +146,9 @@ export function AppShell() {
       </aside>
       <main className="flex-1 overflow-y-auto">
         <div className="flex min-h-full flex-col gap-7 px-12 py-9">
-          <Outlet />
+          <QuickTradeProvider>
+            <Outlet />
+          </QuickTradeProvider>
         </div>
       </main>
     </div>

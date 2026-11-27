@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { useState, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { TradeButtons, useHeld, useRowTradeKeys } from "../components/QuickTrade.tsx";
 import { useAssets, useStocks, useToggleWatch, useWatchlist } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
@@ -21,7 +22,29 @@ const ISSUER_OPTIONS: { value: IssuerFilter; label: string }[] = [
 ];
 
 const PAGE_SIZE = 25;
-const ROW_GRID = "grid grid-cols-[28px_minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.6fr)] items-center gap-3";
+const ROW_GRID = "grid grid-cols-[28px_minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.1fr)] items-center gap-3";
+
+/** A row that opens the asset page; when focused, B/S open QuickTrade for it. */
+function TradeRow({
+  to,
+  target,
+  canSell,
+  className,
+  children,
+}: {
+  to: string;
+  target: { symbol: string; assetId?: string } | null;
+  canSell: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  const keys = useRowTradeKeys(target, canSell);
+  return (
+    <Link to={to} onKeyDown={keys} aria-keyshortcuts={target ? (canSell ? "B S" : "B") : undefined} className={`${className} focus-visible:bg-hover`}>
+      {children}
+    </Link>
+  );
+}
 
 function livePrice(prices: PriceMap, symbol: string, fallback: { price?: string | null; change_24h?: string | null }) {
   const tick = prices[symbol.toUpperCase()];
@@ -43,8 +66,14 @@ function useWatch() {
 
 function ListingRow({ l, prices, watch }: { l: CatalogListing; prices: PriceMap; watch: ReturnType<typeof useWatch> }) {
   const p = livePrice(prices, l.symbol, l);
+  const held = useHeld()(l) !== null;
   return (
-    <Link to={`/asset/${encodeURIComponent(l.symbol)}`} className={`${ROW_GRID} rounded-xl px-2 py-2 text-text no-underline hover:bg-hover`}>
+    <TradeRow
+      to={`/asset/${encodeURIComponent(l.symbol)}`}
+      target={l.orderable ? { symbol: l.symbol, assetId: l.id } : null}
+      canSell={held}
+      className={`${ROW_GRID} rounded-xl px-2 py-2 text-text no-underline hover:bg-hover`}
+    >
       <WatchStar symbol={l.symbol} watched={watch.watched.has(l.symbol.toUpperCase())} onToggle={() => watch.toggle(l.symbol)} disabled={watch.pending} />
       <span className="flex items-center gap-2 text-sm">
         <Mono>{l.symbol}</Mono>
@@ -53,19 +82,33 @@ function ListingRow({ l, prices, watch }: { l: CatalogListing; prices: PriceMap;
       <span className="text-xs text-muted">{l.chain ? chainName(l.chain) : l.venue === "cefi" ? "CeFi" : "—"}</span>
       <Mono className="text-right text-sm">{usd(p.price)}</Mono>
       <PriceChange ratio={p.change} className="text-right text-sm" />
-      <span className="text-right">
-        {l.orderable ? <Badge tone="up">tradeable</Badge> : <Badge title={l.unavailable_reason ?? undefined}>view only</Badge>}
+      <span className="flex justify-end">
+        <TradeButtons symbol={l.symbol} assetId={l.id} orderable={l.orderable} reason={l.unavailable_reason} held={held} />
       </span>
-    </Link>
+    </TradeRow>
   );
 }
 
 function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch: ReturnType<typeof useWatch> }) {
   const [open, setOpen] = useState(false);
   const p = livePrice(prices, g.headline_symbol, g);
+  const navigate = useNavigate();
+  const heldOf = useHeld();
+  const tradeable = g.listings.find((l) => l.orderable);
+  const held = tradeable ? heldOf(tradeable) !== null : false;
+  const keys = useRowTradeKeys(tradeable ? { symbol: tradeable.symbol, assetId: tradeable.id } : null, held);
   return (
     <div className="border-b border-line py-1.5">
-      <div className={`${ROW_GRID} px-2 py-2`}>
+      <div
+        tabIndex={0}
+        aria-label={`${g.name}${tradeable ? `: B to buy ${tradeable.symbol}${held ? ", S to sell" : ""}` : ""}, Enter to open`}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter") navigate(`/asset/${encodeURIComponent(g.headline_symbol)}`);
+          else keys(e);
+        }}
+        className={`${ROW_GRID} px-2 py-2 outline-none hover:bg-hover focus-visible:bg-hover`}
+      >
         <button
           type="button"
           aria-expanded={open}
@@ -82,14 +125,23 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
             <Mono className="text-xs text-muted">{g.underlying}</Mono>
           </span>
         </Link>
-        <span className="flex flex-wrap gap-1">
+        <span className="flex flex-wrap items-center gap-1">
           {g.issuers.map((i) => (
             <Badge key={i}>{issuerLabel(i)}</Badge>
           ))}
+          {g.listings.length > 1 && <span className="text-xs text-faint">{g.listings.length} listings</span>}
         </span>
         <Mono className="text-right text-sm">{usd(p.price)}</Mono>
         <PriceChange ratio={p.change} className="text-right text-sm" />
-        <span className="text-right text-xs text-muted">{g.listings.length} listing{g.listings.length === 1 ? "" : "s"}</span>
+        <span className="flex justify-end">
+          <TradeButtons
+            symbol={tradeable?.symbol ?? g.headline_symbol}
+            assetId={tradeable?.id}
+            orderable={tradeable !== undefined}
+            reason={g.listings[0]?.unavailable_reason}
+            held={held}
+          />
+        </span>
       </div>
       {open && (
         <div className="ml-8 flex flex-col border-l border-line pl-3">
@@ -110,19 +162,27 @@ function Header() {
       <span>ISSUERS / NETWORK</span>
       <span className="text-right">PRICE</span>
       <span className="text-right">24H</span>
-      <span />
+      <span className="text-right">TRADE</span>
     </div>
   );
 }
 
 function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: PriceMap; watch: ReturnType<typeof useWatch> }) {
+  const heldOf = useHeld();
   if (items.length === 0) return <p className="py-6 text-sm text-muted">Your watchlist is empty. Star a listing to keep it here.</p>;
   return (
     <>
       {items.map((w) => {
         const p = livePrice(prices, w.symbol, w);
+        const held = heldOf({ id: w.asset_id ?? undefined, symbol: w.symbol, chain: null }) !== null;
         return (
-          <Link key={w.symbol} to={`/asset/${encodeURIComponent(w.symbol)}`} className={`${ROW_GRID} border-b border-line px-2 py-3 text-text no-underline hover:bg-hover`}>
+          <TradeRow
+            key={w.symbol}
+            to={`/asset/${encodeURIComponent(w.symbol)}`}
+            target={{ symbol: w.symbol, assetId: w.asset_id ?? undefined }}
+            canSell={held}
+            className={`${ROW_GRID} border-b border-line px-2 py-3 text-text no-underline hover:bg-hover`}
+          >
             <WatchStar symbol={w.symbol} watched onToggle={() => watch.toggle(w.symbol)} disabled={watch.pending} />
             <span className="flex min-w-0 items-center gap-3">
               <AssetTile symbol={w.underlying} size={34} />
@@ -134,8 +194,10 @@ function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: Price
             <span className="text-xs text-muted">{w.asset_class ?? ""}</span>
             <Mono className="text-right text-sm">{usd(p.price)}</Mono>
             <PriceChange ratio={p.change} className="text-right text-sm" />
-            <span />
-          </Link>
+            <span className="flex justify-end">
+              <TradeButtons symbol={w.symbol} assetId={w.asset_id ?? undefined} held={held} />
+            </span>
+          </TradeRow>
         );
       })}
     </>
@@ -231,7 +293,7 @@ function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
         )}
       </Card>
       <p className="m-0 text-xs text-faint">
-        Tokenised stocks from xStocks and Ondo (Solana), Coinbase (Base) and Robinhood. Listings marked view only can't be bought from this wallet; hover the badge for why.
+        Tokenised stocks from xStocks and Ondo (Solana), Coinbase (Base) and Robinhood. Listings marked view only can't be bought from this wallet; hover the badge for why. Focus a row and press B to buy or S to sell.
       </p>
     </>
   );
@@ -241,6 +303,7 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
   const assets = useAssets();
   const tokens = (assets.data ?? []).filter((a) => !a.cash);
   const { prices } = useLivePrices(tokens.map((t) => t.symbol));
+  const heldOf = useHeld();
   return (
     <>
       {assets.error && <Banner tone="error">{assets.error.message}</Banner>}
@@ -253,8 +316,15 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
         )}
         {tokens.map((t) => {
           const p = livePrice(prices, t.symbol, t);
+          const held = heldOf({ id: t.asset_id, symbol: t.symbol, chain: t.chain }) !== null;
           return (
-            <Link key={t.asset_id} to={`/asset/${encodeURIComponent(t.symbol)}`} className={`${ROW_GRID} border-b border-line px-2 py-3 text-text no-underline hover:bg-hover`}>
+            <TradeRow
+              key={t.asset_id}
+              to={`/asset/${encodeURIComponent(t.symbol)}`}
+              target={{ symbol: t.symbol, assetId: t.asset_id }}
+              canSell={held}
+              className={`${ROW_GRID} border-b border-line px-2 py-3 text-text no-underline hover:bg-hover`}
+            >
               <WatchStar symbol={t.symbol} watched={watch.watched.has(t.symbol.toUpperCase())} onToggle={() => watch.toggle(t.symbol)} disabled={watch.pending} />
               <span className="flex min-w-0 items-center gap-3">
                 <AssetTile symbol={t.symbol} icon={t.icon} size={34} />
@@ -266,10 +336,10 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
               <span className="text-xs text-muted">{chainName(t.chain)}</span>
               <Mono className="text-right text-sm">{usd(p.price)}</Mono>
               <PriceChange ratio={p.change} className="text-right text-sm" />
-              <span className="text-right">
-                <Badge tone="up">tradeable</Badge>
+              <span className="flex justify-end">
+                <TradeButtons symbol={t.symbol} assetId={t.asset_id} held={held} />
               </span>
-            </Link>
+            </TradeRow>
           );
         })}
       </Card>

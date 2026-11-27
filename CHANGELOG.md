@@ -3,6 +3,26 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 19:08 — frontend-agent — feat(web): QuickTrade drawer with inline Buy/Sell next to every token
+- `idt/app/web/src/orderTicket.ts` (new): `useOrderTicket`, the plain buy/sell order flow pulled out of Trade.tsx so Trade and QuickTrade share it. It runs a debounced amount → live quote (re-prepared every 10s) → confirm token → execute → settlement polling. On a fill or a dry run it refreshes the portfolio, transactions, orders, journal and assets. The pure helpers are:
+  - `orderExecuteBody`: confirm token only, or with evidence for BTC/ETH
+  - `quotePrice`
+  - `sellChips`: 25%/50%/Max in exact decimals
+  - `orderErrorView`: titles and hints for country_restricted, market_unavailable, quote_stale and evidence_changed
+  - `quickTradeKey`: B/S
+- `idt/app/web/src/components/QuickTrade.tsx` (new):
+  - `QuickTradeProvider` and `useQuickTrade().open({symbol, side, assetId?})`.
+  - A right-side drawer that reuses `Drawer`. It has a Buy|Sell toggle (Sell disabled with no holding); a USD amount for buys with $10/$25/$50/$100 chips; a token amount for sells with 25%/50%/Max chips; and a live estimate of tokens, price and fee.
+  - It shows the DRY_RUN badge, simulated-quote banners and mapped errors, then a single Confirm, then `SettlementNotice`.
+  - BTC/ETH (which need ladder evidence) and non-orderable listings point to the full Trade page instead.
+  - Also exports `TradeButtons` (compact h-8 Buy/Sell, Sell only when held, a "view only" badge with `unavailable_reason` as its tooltip), `useHeld`, `useRowTradeKeys` and `OrderError`.
+- `components/AppShell.tsx`: wraps pages in `QuickTradeProvider`. Global nav shortcuts now skip events a row already handled (`defaultPrevented`), so S on a focused row sells instead of jumping to Shifts.
+- `pages/Trade.tsx`: the Ticket now uses `useOrderTicket` and the shared `OrderError`. The evidence flow, confirm token and DRY_RUN handling are unchanged, and the full page stays available for advanced orders.
+- `pages/Home.tsx`: holdings rows have inline Buy/Sell, are focusable (Enter opens the asset, B/S opens QuickTrade) and open the asset page on click.
+- `pages/Browse.tsx` (`/markets`): inline Buy/Sell on crypto rows, stock group rows (using the tradeable headline listing), expanded issuer listings and watchlist rows. Rows are focusable with B/S shortcuts, and the buttons stopPropagation so a row click still opens the asset page.
+- `pages/AssetDetail.tsx`: Overview Buy/Sell opens QuickTrade, with an "Advanced order ticket" link to /trade.
+- Tests: `web/src/orderTicket.test.ts` (new, 11 tests). Test Files 19 passed (19) Tests 246 passed (246). `npm run typecheck` clean.
+
 ## 2026-11-26 — main — style(web): wallet-first brand copy; verify frontend
 - `web/src/components/AppShell.tsx`: the auth hero headline now reads "Trade crypto and stocks from one wallet." The copy beneath it mentions prediction pricing only as a secondary feature.
 - `web/src/components/ui.tsx`: the Logo tagline changed from "implied distribution terminal" to "trading wallet".
