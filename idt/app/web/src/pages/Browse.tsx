@@ -315,7 +315,7 @@ function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
         )}
       </Card>
       <p className="m-0 text-xs text-faint">
-        Tokenised stocks from xStocks and Ondo (Solana), Coinbase (Base) and Robinhood. Listings marked view only can't be bought from this wallet; hover the badge for why. Focus a row and press B to buy or S to sell.
+        Tokenised stocks from xStocks and Ondo (Solana), Coinbase (Base) and Robinhood. Listings marked view only can't be bought from this wallet; hover the badge for why.<span className="kbd-hint"> Focus a row and press B to buy or S to sell.</span>
       </p>
     </>
   );

@@ -3,6 +3,13 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:14 — frontend-agent — feat(web): responsive shell for phones: top bar, bottom tab bar, More sheet, bottom-sheet QuickTrade
+- `idt/app/web/src/components/AppShell.tsx`: below md the sidebar is replaced by a top bar (logo + account/settings button) and a fixed bottom tab bar (Wallet, Markets, Trade, Jars, More) that pads for `env(safe-area-inset-bottom)`. More opens a bottom sheet with Send, Add funds, Activity, Predictions (Distributions, Journal), Settings and sign out; it closes on navigation or Escape. The shell drops `min-w-[1100px]`; page padding steps 16px → 32px (md) → 48px (lg). The auth pages hide the brand-art half below md and show the logo over the form. Page titles shrink to 26px on phones and the header pill is hidden there. Desktop (≥ md) layout is unchanged.
+- `components/ui.tsx`: `Drawer` fills the screen below md (safe-area aware, 44px close target); a new `sheet` prop makes it a bottom sheet on phones instead.
+- `components/QuickTrade.tsx`: the drawer is a bottom sheet on phones; Buy/Sell toggle 48px, amount chips 44px and inline Buy/Sell 40px on touch sizes; the amount input keeps `inputMode="decimal"` and isn't auto-focused on coarse pointers (the keyboard would cover the sheet).
+- `styles.css`: `.kbd-hint` hides keyboard-shortcut hints ([W] etc.) on touch devices (`hover: none` and `pointer: coarse`). `pages/Browse.tsx`: the "press B / S" footnote uses it.
+- Tests: npm test 355 passed (1 skipped); `tsc -p web` clean. (`tsc -p server` fails only in the deploy agent's uncommitted `server/routes/health.test.ts`.)
+
 ## 2026-11-27 15:08 — main — docs(readme): stores section names the new Postgres option
 - `idt/app/README.md`: the architecture and engine rows now say customers live in Supabase Postgres when `DATABASE_URL` is set (else `data/customers.json`), and the engine store falls back Postgres → Snowflake → SQLite. The setup step points to `supabase/README.md`. This follows the backend-agent's store commits that landed while the README was being written.
 - Tests: docs only.

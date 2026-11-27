@@ -271,20 +271,30 @@ export function WatchStar({ watched, onToggle, disabled, symbol }: { watched: bo
   );
 }
 
-/** A right-hand side panel over the page; Escape or the backdrop closes it. */
-export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/**
+ * A right-hand side panel over the page; Escape or the backdrop closes it. Below md it fills the screen, or with
+ * `sheet` it rises from the bottom instead (QuickTrade).
+ */
+export function Drawer({ title, onClose, sheet = false, children }: { title: string; onClose: () => void; sheet?: boolean; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end">
+    <div className={`fixed inset-0 z-40 flex justify-end ${sheet ? "max-md:items-end" : ""}`}>
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 cursor-default border-none bg-black/60" />
-      <aside role="dialog" aria-modal="true" aria-label={title} className="relative flex h-full w-[440px] flex-col gap-5 overflow-y-auto border-l border-edge bg-night p-7">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={`relative flex w-full flex-col gap-5 overflow-y-auto bg-night p-5 pb-[calc(env(safe-area-inset-bottom)+20px)] md:h-full md:w-[440px] md:border-l md:border-edge md:p-7 ${
+          sheet ? "max-h-[92dvh] border-t border-edge md:max-h-none md:border-t-0" : "h-full pt-[calc(env(safe-area-inset-top)+20px)] md:pt-7"
+        }`}
+      >
         <div className="flex items-center justify-between">
           <h2 className="m-0 text-[19px] font-bold">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex cursor-pointer border-none bg-transparent text-muted hover:text-text">
+          <button type="button" onClick={onClose} aria-label="Close" className="-m-2.5 flex size-11 cursor-pointer items-center justify-center border-none bg-transparent text-muted hover:text-text md:m-0 md:size-auto">
             <X aria-hidden className="size-5" />
           </button>
         </div>

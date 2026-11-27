@@ -92,6 +92,13 @@
     outline-offset: 2px;
   }
 
+  /* Keyboard shortcut hints ([W], "press B") mean nothing on a touch screen. */
+  @media (hover: none) and (pointer: coarse) {
+    .kbd-hint {
+      display: none !important;
+    }
+  }
+
   ::selection {
     background: var(--color-text);
     color: var(--color-ink);

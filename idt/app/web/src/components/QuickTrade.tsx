@@ -111,7 +111,7 @@ export function TradeButtons({
         title={priced ? undefined : "No live price"}
         aria-label={priced ? `Buy ${symbol}` : `Buy ${symbol} (no live price)`}
         aria-keyshortcuts="B"
-        className="h-8 cursor-pointer border border-up/40 bg-transparent px-3 font-mono text-xs text-up hover:bg-up/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+        className="h-10 cursor-pointer border border-up/40 bg-transparent px-3 font-mono text-xs text-up md:h-8 hover:bg-up/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
       >
         Buy
       </button>
@@ -121,7 +121,7 @@ export function TradeButtons({
           onClick={click("sell")}
           aria-label={`Sell ${symbol}`}
           aria-keyshortcuts="S"
-          className="h-8 cursor-pointer border border-down/40 bg-transparent px-3 font-mono text-xs text-down hover:bg-down/10"
+          className="h-10 cursor-pointer border border-down/40 bg-transparent px-3 font-mono text-xs text-down md:h-8 hover:bg-down/10"
         >
           Sell
         </button>
@@ -131,6 +131,9 @@ export function TradeButtons({
 }
 
 const BUY_CHIPS = ["10", "25", "50", "100"];
+
+// On a phone, focusing the amount at once would throw the keyboard over the sheet before the user has read it.
+const COARSE_POINTER = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
 function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initialSide: Side }) {
   const portfolio = usePortfolio();
@@ -166,7 +169,7 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
               setSide(s);
               setAmount("");
             }}
-            className={`h-10 cursor-pointer border-none text-sm font-bold capitalize disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`h-12 cursor-pointer border-none text-sm font-bold capitalize md:h-10 disabled:cursor-not-allowed disabled:opacity-40 ${
               side === s ? (s === "buy" ? "bg-up text-ink" : "bg-down text-ink") : "bg-transparent text-muted hover:text-text"
             }`}
           >
@@ -180,7 +183,7 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
         <span className="flex items-baseline gap-2 font-mono text-[44px]">
           {buy && <span className="text-muted">$</span>}
           <input
-            autoFocus
+            autoFocus={!COARSE_POINTER}
             value={amount}
             inputMode="decimal"
             placeholder="0"
@@ -212,7 +215,7 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
             type="button"
             disabled={flow !== null}
             onClick={() => setAmount(chip.value)}
-            className={`h-9 cursor-pointer border bg-raised text-sm text-text hover:bg-hover disabled:opacity-40 ${amount === chip.value ? "border-accent font-bold" : "border-edge"}`}
+            className={`h-11 cursor-pointer border bg-raised text-sm text-text md:h-9 hover:bg-hover disabled:opacity-40 ${amount === chip.value ? "border-accent font-bold" : "border-edge"}`}
           >
             {chip.label}
           </button>
@@ -266,7 +269,7 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
     : "/trade";
 
   return (
-    <Drawer title={`Trade ${target.symbol.toUpperCase()}`} onClose={onClose}>
+    <Drawer title={`Trade ${target.symbol.toUpperCase()}`} onClose={onClose} sheet>
       <div className="flex items-center justify-between gap-3">
         {listing ? (
           <span className="flex items-center gap-3">
