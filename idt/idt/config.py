@@ -52,6 +52,9 @@ RAG_SIMILARITY_FLOOR = _f("RAG_SIMILARITY_FLOOR", 0.3)
 
 # Store backend: auto tries Snowflake once (short login timeout), caches a failure, and falls back to SQLite.
 IDT_STORE = os.getenv("IDT_STORE", "auto").lower()
+# Postgres (Supabase) connection string; with IDT_STORE=auto it's preferred over Snowflake and SQLite.
+DATABASE_URL = os.getenv("DATABASE_URL", "")
+PG_CONNECT_TIMEOUT = int(_f("PG_CONNECT_TIMEOUT", 5))
 IDT_SQLITE_PATH = os.getenv("IDT_SQLITE_PATH", str(ROOT / "data" / "idt.sqlite"))
 SNOWFLAKE_LOGIN_TIMEOUT = int(_f("SNOWFLAKE_LOGIN_TIMEOUT", 8))
 STORE_RETRY_SECONDS = _f("STORE_RETRY_SECONDS", 600)

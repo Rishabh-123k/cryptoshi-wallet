@@ -3,6 +3,25 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:08 — backend-agent — feat(store): Postgres engine store; auto prefers Postgres, then Snowflake, then SQLite
+- `idt/idt/store/postgres.py` (new): the same functions as `sqlite.py`, on psycopg 3, against the Supabase tables in `supabase/migrations/0001_init.sql`.
+  - Types: timestamptz returned as UTC datetimes, jsonb returned decoded, real booleans, `= ANY(%s)` for lists. Prepared statements are off, so the transaction pooler works.
+  - One connection per thread. Connect and connection-lost errors become `StoreUnavailable`, with only the first line of the message, never the URL.
+  - On first connect it creates missing engine tables and enables RLS (idempotent). No Cortex: `embed_pending` is a no-op and `complete` raises `CortexUnavailable`.
+- `idt/idt/store/active.py`: `IDT_STORE=auto` now tries Postgres (when `DATABASE_URL` is set), then Snowflake, then SQLite.
+  - Each remote's failure is cached separately for `STORE_RETRY_SECONDS`, with one probe at a time. A failure mid-call moves on to the next backend.
+  - New pinned mode `IDT_STORE=postgres`; down, it is a 503 like pinned Snowflake.
+  - `status()` adds `postgres_down_reason`. The live-trade total still adds SQLite's trades to the remote store's.
+- `idt/idt/config.py`: `DATABASE_URL`, `PG_CONNECT_TIMEOUT` (5 s). `idt/requirements.txt`: `psycopg[binary]>=3.2` (3.3.9 installed into `.venv`).
+- `idt/tests/conftest.py`: blanks `DATABASE_URL`, so no test reaches a real Postgres even when `idt/.env` sets one.
+- `idt/tests/test_store_postgres.py` (new):
+  - DDL parity with the migration for all 7 engine tables, plus RLS.
+  - Every statement binds exactly its `%s` placeholders, with no SQLite-only SQL (run through a recording fake connection).
+  - Selector order, caching, mid-call fallback and the live total. Pinned postgres down gives 503.
+  - The SQLite round-trip suite, re-run against a real database when `TEST_DATABASE_URL` is set (skipped here).
+  - All 31 engine statements also parse with libpg_query (pglast).
+- Tests: pytest 110 passed, 1 skipped (the real-database case).
+
 ## 2026-11-27 15:08 — backend-agent — feat(db): customer store on Supabase Postgres when DATABASE_URL is set
 - `idt/app/server/customer-model.ts` (new): the Customer types, errors, password hashing and the async `CustomerStore` interface. Also the shared jar rules (`checkJarMove`, `checkInitialAllocation`) and new `InsufficientCash`/`InsufficientJar` errors.
 - `server/customers-json.ts` (new): the existing JSON-file store (atomic temp-file + rename) behind the interface. `server/customers-pg.ts` (new): the Postgres store.
