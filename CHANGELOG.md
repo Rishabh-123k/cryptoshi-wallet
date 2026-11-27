@@ -1,0 +1,205 @@
+# Change log
+
+Each change gets its own entry, written like a commit message. Newest entries go at the top.
+Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
+
+## 2026-11-26 — main — style(web): wallet-first brand copy; verify frontend
+- `web/src/components/AppShell.tsx`: the auth hero headline now reads "Trade crypto and stocks from one wallet." The copy beneath it mentions prediction pricing only as a secondary feature.
+- `web/src/components/ui.tsx`: the Logo tagline changed from "implied distribution terminal" to "trading wallet".
+- `web/index.html`: the page title changed to "cryptoshi · trading wallet".
+- Verified the frontend agent's work:
+  - `npm test` passes 235/235 and `npm run typecheck` is clean.
+  - `vite build` succeeds.
+  - `/api/idt/stocks/contracts` returns results for AAPL (model, σ≈25%) and SPY (Kalshi market).
+  - The authenticated routes return 401 as expected without a session.
+- Why: the user wants a wallet-first app.
+
+## 2026-11-26 23:43 — frontend-agent — docs: backend-api.md NO-view prob matches the engine
+- `idt/docs/backend-api.md`: a view now sends the contract's YES probability (`prob`, P(above strike)) for both sides. `idt/idt/views.py` works out the NO cost as 1 − prob itself, so the old "send 1 − prob for NO" note would have mispriced the journal outcomes. The frontend already sends it this way.
+
+## 2026-11-26 23:43 — frontend-agent — feat(web): plain Buy/Sell for tokenised stocks on Trade and the asset Overview
+- `idt/app/web/src/pages/Trade.tsx`:
+  - The token list has a stock search (`/api/markets/stocks?orderable=true`), with one row per tradeable listing.
+  - Picking a stock sets `?asset=<id>&symbol=<SYM>`, and the listing is read from `/api/markets/:symbol`. A non-orderable symbol shows an error and falls back to the first crypto token.
+  - Stocks go through the same ticket, `usePreparedFlow`, confirm token and DRY_RUN flow. Under DRY_RUN the server simulates them as before.
+  - Adds a stock note: market orders only, may not quote outside hours, may be country-restricted.
+- `idt/app/web/src/pages/AssetDetail.tsx`: the Overview Buy/Sell buttons link to Trade with the tradeable listing (crypto or stock). Sell is disabled when nothing is held.
+- `idt/app/web/src/api.ts`: `useStocks` and `useMarketDetail` take an `enabled` flag.
+- YES/NO views stay on the asset Predictions tab only.
+
+## 2026-11-26 23:43 — frontend-agent — refactor(web): wallet-first IA; predictions move to their own group and tab
+- `idt/app/web/src/main.tsx`:
+  - "/" is now the wallet home, and `/wallet` redirects to it.
+  - The BTC/ETH implied-distribution page moves to `/predictions`, and Shifts and Ask move to `/predictions/shifts` and `/predictions/ask`.
+  - `/shifts` and `/ask` redirect to the new paths and keep their query string.
+- `idt/app/web/src/components/AppShell.tsx`:
+  - Nav order: Wallet [W], Markets [M], Trade [T], Send [D], Add funds [F], Activity [Y].
+  - A separate "Predictions" group: Distributions [P], Shifts [S], Ask [A], Journal [J].
+  - Settings [G] sits at the bottom above the account card.
+  - The nav item field `key` is renamed to `shortcut`, because React reserves `key`.
+- `idt/app/web/src/pages/AssetDetail.tsx`: Overview (the default) and Predictions tabs (`?tab=predictions`).
+  - Overview: price header, candles, a new position card with Buy/Sell, issuer listings, and one small text link to Predictions.
+  - Predictions: the ladder, the YES/NO contracts with the market|model badge, and the view ticket, unchanged. For BTC/ETH it links to `/predictions`.
+- `pages/Journal.tsx`: the shift link now goes to `/predictions/shifts`. `pages/Browse.tsx`: trading-focused copy. List rows show only price, 24h change and watchlist.
+- Wallet home has no prediction widgets.
+- `npm test`: 235 passed. `npm run typecheck`: clean.
+
+## 2026-11-26 — main — docs(design): wallet-first information architecture
+- `idt/docs/design-spec.md`:
+  - The route map now treats the app as a trading wallet first. `/` is the wallet home.
+  - Prediction pricing moves to a "Predictions" nav group (Distributions at `/predictions`, Shifts, Ask, Journal) and to a secondary tab on asset detail.
+- Told the frontend agent to restructure routes and nav to match.
+- Why: the user wants the app to be predominantly a trading wallet, with prediction pricing as an additional tab.
+
+## 2026-11-26 23:40 — frontend-agent — feat(web): stock markets, asset detail with YES/NO view ticket, settings, open orders, deposits, address book, P&L
+- `idt/app/web/src/types.ts`, `api.ts`: typed clients for the new routes. These cover the stock catalog, market detail, watchlist, address book, open orders and cancel (prepare plus sign), cursor-paged transactions, `transactions/:id`, `portfolio/history` and password change. `api()` now also sends PATCH and DELETE. Adds `qs()` and `tradeErrorTitle()`, which maps trading error codes to short titles.
+- `idt/app/web/src/idt.ts`: engine clients for `/api/idt/stocks/ladder` and `/contracts`, plus `SOURCE_META` (market/model). `JournalEntry` gains `view`/`symbol`/`asset_class`, and its snapshot fields can be null. `price()` shows cents below $1,000.
+- `idt/app/web/src/hooks.ts`: `useLivePrices` reads an EventSource on `/api/stream/prices`. If the stream is closed or errors 3 times, it falls back to polling `/api/markets/:symbol`. A testable `startLiveFeed` controller does the work and is cleaned up on unmount. `usePreparedFlow` bodies may now nest a `view` object. The confirm-token and DRY_RUN flow is unchanged.
+- `idt/app/web/src/format.ts`: cents, issuer label, bucket unit, contract label, view prob, deposit detection, chain family, password checks. `describeTransaction` now renders deposits.
+- `idt/app/web/src/components/charts.tsx`: `TimeSeriesChart` (line or candles). `components/ui.tsx`: `Badge` (with info/model tones), `WatchStar`, `Drawer`.
+- New pages:
+  - `pages/Browse.tsx` (`/markets`): Crypto|Stocks tabs, search, issuer filter, tradeable and watchlist toggles, groups by underlying, paging, live prices.
+  - `pages/AssetDetail.tsx` (`/asset/:symbol`): candles, issuer listings, a probability ladder (reusing `SurvivalChart`/`BucketPanels`), YES/NO contracts in cents with a market|model badge, and a view ticket. The ticket posts `view` on POST /orders, disables NO without a holding, and shows clear country_restricted/market_unavailable/no_requires_holding errors.
+  - `pages/Settings.tsx` (`/settings`): change password and trade-guard status.
+- `main.tsx`, `components/AppShell.tsx`: adds the routes, and the nav is now grouped Trading / Terminal / Wallet. The "/" BTC/ETH page stays as-is, renamed "Distributions" (shortcut I). `/markets` takes M, and Settings takes G.
+- `pages/Trade.tsx`:
+  - Adds an open-orders card with cancel. Under DRY_RUN the server replies dry_run and nothing is sent.
+  - Tokens other than BTC/ETH (where `confirm.evidence_required` is false) now execute with `{confirm_token, rationale}` and no evidence blocker.
+  - The BTC/ETH evidence flow is unchanged.
+- `pages/Activity.tsx`: Deposits filter, cursor "Load more", and a transaction detail drawer.
+- `pages/Send.tsx`: address book: pick, save the current valid address with a label, delete. Filtered by Solana/EVM.
+- `pages/Home.tsx`: P&L chart from `portfolio/history` (24h/7d/30d/90d).
+- `pages/Journal.tsx`: a view card (side, contract, entry ¢, outcome, P&L per contract, source). Stock rows without a snapshot render.
+- `pages/Markets.tsx`: title is now "Distributions".
+- Tests: `web/src/live.test.ts` (new; feed controller, frame parsing, merge, qs) and `format.test.ts` additions. `npm test` 235 passed (18 files). `npm run typecheck` is clean.
+- Uses the v2 tokens: `hover:bg-hover`, `bg-raised`, `text-info`/`text-model` badges. `styles.css` was not touched.
+
+## 2026-11-26 — main — style(web): v2 design tokens in code; drop Figma design
+- `idt/app/web/src/styles.css`:
+  - Refreshed the `@theme` values to a cooler, layered near-black and crisper up/down/amber.
+  - Added the `raised`, `hover` and `strong` surface/border tokens and the `info`/`model` source colours.
+  - Softened the background grid and made numbers tabular. Every v1 token name is kept, so no class changes are needed.
+- `idt/docs/design-spec.md` (new): the token table (v1 → v2), components and their usage, and the route → page map.
+- `.claude/skills/cryptoshi-design-to-code`: notes that Figma is paused and design happens in code.
+- Why: Figma's Starter plan hit its MCP call limit. The user chose to drop Figma and design in code.
+
+## 2026-11-26 — design-agent — docs(design): write v2 design spec; Figma frames blocked by Starter-plan limits
+- Added `idt/docs/design-spec.md`. It covers the token tables (hex for dark and light, fonts, sizes, spacing, radii), the component list with variants and anatomy (including the YES/NO view ticket and the probability ladder row), and a frame → route → endpoint map for 14 frames. The map is written against `idt/docs/backend-api.md`.
+- The "Design System" and "App v2" pages and their frames were **not** created. On file aDy4LwExhGl1jdyNvyK91M, `createPage` fails with "Starter plan only comes with 3 pages". After that, the MCP tool-call quota for the account (a View seat on a starter team) ran out, and every further Figma call is refused. Frame node IDs are marked *pending* in the spec.
+- Why: the spec carries every design decision, so the frontend can proceed now and the Figma frames can be generated from it once the quota resets or the seat is upgraded.
+
+## 2026-11-26 — design-agent — feat(design): add cryptoshi v2 variables and styles in Figma
+- Figma file aDy4LwExhGl1jdyNvyK91M:
+  - `cryptoshi/color` (VariableCollectionId:17:71, Dark, 31 colours).
+  - `cryptoshi/color-light (reference)` (17:103, Light). It is a separate collection because the Starter plan allows only one mode per collection.
+  - `cryptoshi/scale` (17:135, space/* 0–64 and radius/* 0/2/4/8/12/999).
+  - 13 text styles (Display, Body, Label, Mono, Overline) and the effect styles Elevation/Drawer and Elevation/Popover.
+- Page 1 and its 13 baseline captures were not touched.
+- Conflict note: this call began by removing every existing local variable collection and text and effect style. That cleared a half-built set from the earlier design-agent run, which was writing to the same file at the same time. The surviving token set is the one listed here, and the spec documents it. Pages 17:4 ("Tokens & Components") and 17:5 ("Screens") from that run still exist and are empty. They should be reused as the Design System and App v2 pages.
+- Why: these are the token foundation for the v2 redesign. The palette keeps the v1 ink, panel, up, down and amber colours, and adds surface tiers plus market and model source hues.
+
+## 2026-11-26 18:35 — design-agent — chore(figma): set up pages; stopped by Figma MCP rate limit (INCOMPLETE)
+- Figma file aDy4LwExhGl1jdyNvyK91M: renamed Page 1 (0:1) to "Captures (reference)". The 13 capture frames are untouched.
+- Created the empty pages "Tokens & Components" (17:4) and "Screens" (17:5). The Starter plan allows only 3 pages, so Tokens and Components share one page.
+- The Color/Spacing/Radius variables and text styles this agent created were replaced within about a minute by another writer's collections (`cryptoshi/color`, `cryptoshi/color-light (reference)`, `cryptoshi/scale`) and styles (`Display/XL` …). A second design agent appears to be running on the same file.
+- Stopped because use_figma returned "Figma MCP tool call limit on the Starter plan" (the account's seat is View/starter). No components, screens or `idt/docs/design-spec.md` were produced by this agent.
+
+## 2026-11-26 — main — chore(skills): add project skills for running, logging, Figma capture and design-to-code
+- Added `.claude/skills/cryptoshi-run`, covering ports 5173/4747/8787, how to check before starting, test and typecheck commands, and the DRY_RUN and real-funds safety rules.
+- Added `.claude/skills/changelog`, which encodes the CHANGELOG entry format and the rule that every change gets an entry, so all agents follow it.
+- Added `.claude/skills/figma-capture`, the localhost → Figma capture procedure including the "open tabs one at a time" gotcha.
+- Added `.claude/skills/cryptoshi-design-to-code`, the workflow for implementing a Figma frame against the @theme tokens and existing components.
+- Why: these workflows recur in every session and subagent, and project skills load automatically when relevant.
+
+## 2026-11-26 — main — chore: verify backend work; launch design agent
+- Re-ran the backend agent's checks. vitest passed all 218 tests in 17 files, `npm run typecheck` is clean, and pytest passed 83 tests from `idt/`.
+- Started the design agent. It builds the "Design System" and "App v2" pages in Figma file aDy4LwExhGl1jdyNvyK91M and writes `idt/docs/design-spec.md`. Page 1, which holds the baseline captures, is not touched.
+
+## 2026-11-26 — main — chore(web): remove temporary Figma capture script; finish screen capture
+- Removed the `capture.js` script tag from `idt/app/web/index.html`, which reverts the temporary entry below.
+- Captured the remaining 9 screens (Markets, Shifts, Ask, Journal, Wallet, Trade, Add Funds, Send, Activity) while signed in, into https://www.figma.com/design/aDy4LwExhGl1jdyNvyK91M. That makes 13 screens in total, all on Page 1.
+- Renamed every frame to its screen name and arranged the frames in a grid: auth screens in row 1, app screens in rows 2 to 4.
+
+## 2026-11-26 — main — chore(web): temporarily add Figma capture script (IN PROGRESS, revert when done)
+- Added `<script src="https://mcp.figma.com/mcp/html-to-design/capture.js" async></script>` to `idt/app/web/index.html` `<head>`. This lets `generate_figma_design` capture the running pages from localhost:5173.
+- Captured Sign In, Sign Up, Forgot Password and Reset Password into the Figma file https://www.figma.com/design/aDy4LwExhGl1jdyNvyK91M (`cryptoshi — app screens`).
+- Still to capture: Markets (/), /shifts, /ask, /journal, /wallet, /trade, /add-funds, /send and /activity. These need a signed-in browser session. Once they are captured, remove the script tag and log the revert.
+
+## 2026-11-26 — backend-agent — docs: backend API contract and README for stocks, views, markets
+- Added `idt/docs/backend-api.md`. It lists every new or changed route with request and response JSON, the trading error codes, the DRY_RUN simulation rules and the engine stock endpoints, so the frontend can build against it.
+- Updated `idt/app/README.md` with the stock catalog and allowlist, the country restriction (the US is restricted, so live stock orders are refused from a US machine), view trades, on-demand batch pricing and SSE. The note saying deposits don't appear in Activity is removed, because they now do.
+- No new environment variables, so `.env.example` files are unchanged. `TM_TOKENS` still configures crypto only.
+- Final state: vitest 218 passed (17 files), `npm run typecheck` is clean, and pytest has 83 passed.
+
+## 2026-11-26 — backend-agent — feat(engine): stock ladders (market or model), YES/NO contracts, view journal
+- `idt/idt/sources/kalshi.py`:
+  - Adds S&P 500 and Nasdaq-100 ladders. `KXINXU` and `KXNASDAQ100U` are above-ladders and are now parsed (strike_type `greater_or_equal`); `KXINX` and `KXNASDAQ100` are range ladders.
+  - `ETF_INDEX` maps SPY to SPX and QQQ to NDX. `scale_contracts` converts index strikes to the ETF. The scale factor is ETF spot divided by the median of the soonest index ladder, with fixed fallbacks of SPY 0.100 and QQQ 0.024.
+  - List paging is throttled and backs off on 429.
+- `idt/idt/sources/polymarket.py`: single-stock "close above / finish week above / end of month" discovery via public-search plus a future `endDate`. It never uses slugs, and parsing uses a strict regex.
+- `idt/idt/model/stock_model.py` (new): a lognormal survival curve from realized volatility. Volatility is annualized over calendar time, since the tokens trade 24/7. It emits the `Ladder`/`SurvivalPoint` types, so `fit`, `prob_above`, `quantile` and `shift.compare` are reused.
+- `idt/idt/stocks.py` (new): spot and volatility from TM market data, ladder selection between market and model, `contracts_from` (YES = P(above) in cents, NO = 100 − YES), and `price_at` for resolving views.
+- `idt/idt/views.py` (new): view outcomes (open, won, lost or unresolved). A close exactly at the strike counts as not above.
+- `idt/idt/api.py`:
+  - `resolve_asset` now accepts crypto or stock tickers on `/ladders`, `/distribution` and `/spot`. Shifts, evidence and quotes stay BTC/ETH only.
+  - New `GET /api/idt/stocks/ladder` and `GET /api/idt/stocks/contracts`.
+  - `/internal/trades` accepts `view`, `symbol` and `asset_class`, and accepts trades without a snapshot for non-BTC/ETH assets.
+  - The journal returns `view.outcome` and stores final outcomes.
+- `idt/idt/store/snowflake.py`: TRADES gains `symbol`, `asset_class`, `view_json` and `view_outcome_json` (added with ALTER … IF NOT EXISTS), plus `set_view_outcome`. The journal now LEFT JOINs SNAPSHOTS so stock trades show up.
+- Tests: `idt/tests/conftest.py` (new; it makes plain `.venv/bin/pytest` work), `test_stock_model.py`, `test_stocks.py`, `test_api_trades.py` (new) and `test_sources.py` (new fixtures). pytest went from 57 to 83 tests, all passing.
+- Live read-only smoke run:
+  - AAPL uses a Polymarket ladder (Nov 30).
+  - SPY uses a scaled Kalshi KXINXU ladder (60 strikes, factor 0.0996).
+  - KO and AAPL at 30d fall back to the model (σ ≈ 25%).
+
+## 2026-11-26 — backend-agent — feat(server): stock catalog, view trades, cancel, markets, watchlist, address book, password change
+- `idt/app/server/tm/gateway.ts`, `client.ts` and `types.ts`: new wrappers.
+  - `listAssets({assetClass})`, `restrictions`, `availability`, `listOrders`, `cancelOrder`, `executeCancel`, `listTransfers`, `listTransactions` (with `cursor`, `type` and `id`), `unifiedBalances`, `prices`, `priceHistoryBatch`, `candles` and `streamBbo` (an SSE passthrough).
+  - `tmFetch` now accepts empty 202 bodies, which is what a CeFi cancel returns.
+  - Paths were checked against gateway.yaml and marketdata.yaml.
+- `idt/app/server/assets.ts`: a merged crypto and stock catalog.
+  - Each entry has `underlying` (the issuer suffix is stripped), plus `orderable` and `unavailable_reason`. That pair is the allowlist.
+  - Allowed: TM_TOKENS, plus DeFi stock listings on a chain where the wallet holds USDC.
+  - Not allowed: CeFi listings, and Robinhood-chain listings, which have no USDC there.
+  - The stock list refreshes every 6 hours.
+- `idt/app/server/prices.ts`: on-demand batch pricing, keyed by `economic_asset_id`, 50 assets per request. Only symbols on screen or in a watchlist are polled, every 20 seconds.
+- `idt/app/server/trading.ts` (new): error mapping and view-to-order mapping.
+  - Error codes: `country_restricted`, `quote_stale`, `unfunded`, `quote_issue`, `quote_rejected`, `market_unavailable`, `funds_allocated`, `already_submitted`, `rate_limited`.
+  - View codes: `no_requires_holding`, `view_mismatch`, `view_expired`.
+- `idt/app/server/routes/orders.ts`:
+  - The allowlist replaces the BTC/ETH gate.
+  - A restrictions check uses availability.
+  - `view` is added: YES buys, and NO sells and requires a holding.
+  - `GET /orders` is added, plus cancel prepare and execute. Under DRY_RUN a cancel is never sent upstream.
+  - Stock dry-run simulation uses the market-data mid.
+  - Evidence is required only for BTC and ETH.
+  - TradeGuard, the caps and confirm tokens are unchanged.
+- `idt/app/server/routes/markets.ts` (new) and `app.ts`, `index.ts`: add `GET /markets/stocks`, `GET /markets/:symbol` and `GET /stream/prices` (SSE).
+- `idt/app/server/routes/wallet.ts` and `customers.ts`:
+  - Watchlist and address-book CRUD, stored on the customer record with the same atomic write.
+  - `GET /transactions/:id`.
+  - Cursor paging, with a `kind` field that labels deposits.
+  - `GET /portfolio/history`.
+- `idt/app/server/routes/auth.ts`: `POST /password/change`. It bumps `session_version` and re-issues this session's cookie.
+- `idt/app/server/idt.ts`: `TradeRecord` gains `view`, `symbol` and `asset_class`. `version` and `snapshot_id` can now be null.
+- Tests: `tm/gateway.test.ts`, `routes/routes.test.ts`, `trading.test.ts` (new), `assets.test.ts` (checked against the real 2,078-listing fixture), `prices.test.ts` and `customers.test.ts`. vitest went from 138 to 204 tests, all passing, and `npm run typecheck` is clean.
+
+## 2026-11-26 — backend-agent — test(fixtures): capture public TM, Kalshi and Polymarket fixtures for stocks and indices
+- Added `idt/fixtures/truemarkets_assets_stock.json`, a trimmed copy of `GET /v1/gateway/assets?asset_class=stock` with all 2,078 listings. It is used to check the issuer-suffix rule that derives `underlying`.
+- Added `idt/fixtures/truemarkets_restrictions.json` and `truemarkets_availability_us.json`. From this machine, availability resolves to `US` with `allowed_asset_classes:["crypto"]`, so stock orders are country-restricted here.
+- Added `idt/fixtures/truemarkets_history_batch.json`, `truemarkets_candles_AAPLX.json`, `truemarkets_history_AAPLX_90d.json` and `truemarkets_prices_AAPLX.json`. Market data keys `asset_ids` on `economic_asset_id`, not the listing `id`.
+- Added `idt/fixtures/kalshi_markets_KXINXU.json`, `kalshi_markets_KXNASDAQ100U.json` and `kalshi_markets_KXINX.json`. These are the confirmed S&P 500 and Nasdaq-100 above and range series, and their strike_type is `greater_or_equal`.
+- Added `idt/fixtures/polymarket_search_aapl_above.json`, which holds the three single-stock formats: close above on a date, finish the week above, and close above at the end of the month.
+- Why: the backend needs real-data fixtures for parsing tests. Only public, unauthenticated GETs were made; nothing was traded.
+
+## 2026-11-26 — main — chore: register Figma MCP server
+- Ran `claude mcp add --transport http figma https://mcp.figma.com/mcp` (local scope, ~/.claude.json). Status: needs authentication via /mcp.
+- Why: design agent will build the app screens in Figma.
+
+## 2026-11-26 — main — docs: add True Markets Gateway reference
+- Added `idt/docs/truemarkets-gateway.md`, which covers base URLs, auth, endpoints (marking which ones are already wrapped), tokenised stocks, errors and rate limits.
+- Why: the backend and frontend agents need one shared API reference for the trading-app expansion. The plan is in `~/.claude/plans/ok-make-a-trading-sequential-bonbon.md`.
+
+## 2026-11-26 — main — chore: start change log
+- Added `CHANGELOG.md` at the repo root. Every change by the user, by Claude, or by a subagent is logged here.
+- Kicked off the backend agent, which covers stocks catalog, view trades, wallet routes and engine stock ladders. Its scope is limited to `server/`, `shared/` and the `idt/` engine and tests. The design agent (Figma) is waiting on the Figma MCP connection.
