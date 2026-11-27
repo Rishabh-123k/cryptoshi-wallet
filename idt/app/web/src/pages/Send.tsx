@@ -60,8 +60,8 @@ export function Send() {
 
   return (
     <Page title="Send" subtitle="Move tokens to any external wallet.">
-      <div className="grid flex-1 grid-cols-[1.3fr_1fr] items-start gap-5">
-        <Card className="flex flex-col gap-5 p-7">
+      <div className="grid grid-cols-[minmax(0,1fr)] flex-1 items-start gap-4 lg:grid-cols-[1.3fr_1fr] lg:gap-5">
+        <Card className="flex min-w-0 flex-col gap-5 p-4 md:p-7">
           <fieldset className={`${FIELD} m-0 border-none p-0`}>
             <legend className="mb-2 p-0">Asset</legend>
             <div className="flex max-h-[360px] flex-col gap-2 overflow-y-auto pr-1">

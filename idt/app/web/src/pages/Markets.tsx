@@ -62,7 +62,7 @@ function HeadlineTile({ d, dayLabel }: { d: DistributionView; dayLabel: string }
 function SpotTile({ d }: { d: DistributionView }) {
   const s = d.spot;
   return (
-    <Card className="flex w-[280px] shrink-0 flex-col gap-3 p-5">
+    <Card className="flex w-full shrink-0 flex-col gap-3 p-5 lg:w-[280px]">
       <Label>Spot · True Markets</Label>
       <span className="text-[32px] leading-none font-bold">{s ? price(s.mid, d.asset) : "unavailable"}</span>
       {s && (
@@ -115,7 +115,7 @@ function StatsTable({ dists }: { dists: DistributionView[] }) {
     ["Strikes used / dropped", (d) => `${d.points.length} / ${d.dropped.length}`],
   ];
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-x-auto">
       <table className="w-full border-collapse text-sm">
         <thead>
           <tr className="border-b border-line text-left">
@@ -162,7 +162,7 @@ function DataTables({ dists }: { dists: DistributionView[] }) {
         {dists.map((d) => (
           <div key={d.venue} className="flex flex-col gap-2">
             <span className="text-sm text-text">{venueMeta(d.venue).label}</span>
-            <div className="max-h-[320px] overflow-y-auto rounded-xl border border-line">
+            <div className="max-h-[320px] overflow-auto rounded-xl border border-line">
               <table className="w-full border-collapse font-mono text-xs">
                 <thead className="sticky top-0 bg-panel">
                   <tr className="text-right text-muted">
@@ -204,7 +204,7 @@ function DataTables({ dists }: { dists: DistributionView[] }) {
 
 function Rules({ dists }: { dists: DistributionView[] }) {
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
       {dists.map((d) => (
         <details key={d.venue} className="rounded-[18px] border border-edge bg-panel">
           <summary className="cursor-pointer px-5 py-3.5 text-sm">
@@ -267,7 +267,7 @@ export function Markets() {
 
       {dists.length > 0 && (
         <>
-          <div className="flex gap-4">
+          <div className="flex flex-col gap-4 lg:flex-row">
             {dists.map((d) => (
               <HeadlineTile key={d.venue} d={d} dayLabel={dayLabel} />
             ))}
@@ -275,7 +275,7 @@ export function Markets() {
           </div>
 
           <Card className="flex flex-col gap-4 p-6">
-            <div className="flex items-start justify-between gap-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 md:gap-6">
               <div className="flex flex-col gap-1">
                 <h2 className="m-0 text-lg font-bold">Chance {asset} finishes above each price on {dayLabel}</h2>
                 <span className="text-[13px] text-muted">Lines are the coherent fit. Dots are raw mid quotes; brighter dots were adjusted by the fit.</span>
@@ -300,7 +300,7 @@ export function Markets() {
             />
           </Card>
 
-          <div className="grid grid-cols-[3fr_2fr] gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[3fr_2fr]">
             <StatsTable dists={dists} />
             <div className="flex flex-col gap-4">
               <CoherenceNote dists={dists} />

@@ -24,7 +24,19 @@ const ISSUER_OPTIONS: { value: IssuerFilter; label: string }[] = [
 ];
 
 const PAGE_SIZE = 25;
-const ROW_GRID = "grid grid-cols-[28px_minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.1fr)] items-center gap-3";
+// Phones: a compact card (star · name · price over 24h · Buy/Sell); lg and up: the full six-column table.
+const ROW_GRID =
+  "grid grid-cols-[28px_minmax(0,1fr)_auto_auto] items-center gap-2 lg:grid-cols-[28px_minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.1fr)] lg:gap-3";
+
+/** Price and 24h stacked in one cell on phones; `lg:contents` lets them be two table columns on desktop. */
+function PriceCells({ price, change }: { price: string | null; change: number | null }) {
+  return (
+    <span className="flex flex-col items-end gap-0.5 lg:contents">
+      <Mono className="text-right text-sm">{usd(price)}</Mono>
+      <PriceChange ratio={change} className="text-right text-xs lg:text-sm" />
+    </span>
+  );
+}
 
 /** A row that opens the asset page; when focused, B/S open QuickTrade for it. */
 function TradeRow({
@@ -92,13 +104,15 @@ function ListingRow({ l, prices, watch }: { l: CatalogListing; prices: PriceMap;
       className={`${ROW_GRID} rounded-xl px-2 py-2 text-text no-underline hover:bg-hover`}
     >
       <WatchStar symbol={l.symbol} watched={watch.watched.has(l.symbol.toUpperCase())} onToggle={() => watch.toggle(l.symbol)} disabled={watch.pending} />
-      <span className="flex items-center gap-2 text-sm">
+      <span className="flex min-w-0 flex-col text-sm lg:flex-row lg:items-center lg:gap-2">
         <Mono>{l.symbol}</Mono>
-        <span className="text-muted">{issuerLabel(l.issuer)}</span>
+        <span className="truncate text-xs text-muted lg:text-sm">
+          {issuerLabel(l.issuer)}
+          <span className="lg:hidden"> · {l.chain ? chainName(l.chain) : l.venue === "cefi" ? "CeFi" : "—"}</span>
+        </span>
       </span>
-      <span className="text-xs text-muted">{l.chain ? chainName(l.chain) : l.venue === "cefi" ? "CeFi" : "—"}</span>
-      <Mono className="text-right text-sm">{usd(p.price)}</Mono>
-      <PriceChange ratio={p.change} className="text-right text-sm" />
+      <span className="hidden text-xs text-muted lg:block">{l.chain ? chainName(l.chain) : l.venue === "cefi" ? "CeFi" : "—"}</span>
+      <PriceCells price={p.price} change={p.change} />
       <span className="flex justify-end">
         <TradeButtons symbol={l.symbol} assetId={l.id} orderable={l.orderable} reason={l.unavailable_reason} held={held} priced={p.price !== null} />
       </span>
@@ -139,17 +153,19 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
           <AssetTile symbol={g.underlying} icon={g.listings[0]?.icon} size={34} />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-[15px] font-bold">{g.name}</span>
-            <Mono className="text-xs text-muted">{g.underlying}</Mono>
+            <Mono className="truncate text-xs text-muted">
+              {g.underlying}
+              {g.listings.length > 1 && <span className="font-sans text-faint lg:hidden"> · {g.listings.length} listings</span>}
+            </Mono>
           </span>
         </Link>
-        <span className="flex flex-wrap items-center gap-1">
+        <span className="hidden flex-wrap items-center gap-1 lg:flex">
           {g.issuers.map((i) => (
             <Badge key={i}>{issuerLabel(i)}</Badge>
           ))}
           {g.listings.length > 1 && <span className="text-xs text-faint">{g.listings.length} listings</span>}
         </span>
-        <Mono className="text-right text-sm">{usd(p.price)}</Mono>
-        <PriceChange ratio={p.change} className="text-right text-sm" />
+        <PriceCells price={p.price} change={p.change} />
         <span className="flex justify-end">
           <TradeButtons
             symbol={tradeable?.symbol ?? g.headline_symbol}
@@ -162,7 +178,7 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
         </span>
       </div>
       {open && (
-        <div className="ml-8 flex flex-col border-l border-line pl-3">
+        <div className="ml-3 flex flex-col border-l border-line pl-1 lg:ml-8 lg:pl-3">
           {g.listings.map((l) => (
             <ListingRow key={l.id} l={l} prices={prices} watch={watch} />
           ))}
@@ -174,7 +190,7 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
 
 function Header() {
   return (
-    <div className={`${ROW_GRID} border-b border-edge px-2 py-2.5 text-xs tracking-[0.08em] text-muted`}>
+    <div className={`${ROW_GRID} hidden border-b border-edge px-2 py-2.5 text-xs tracking-[0.08em] text-muted lg:grid`}>
       <span />
       <span>ASSET</span>
       <span>ISSUERS / NETWORK</span>
@@ -209,9 +225,8 @@ function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: Price
                 <Mono className="text-xs text-muted">{w.symbol}</Mono>
               </span>
             </span>
-            <span className="text-xs text-muted">{w.asset_class ?? ""}</span>
-            <Mono className="text-right text-sm">{usd(p.price)}</Mono>
-            <PriceChange ratio={p.change} className="text-right text-sm" />
+            <span className="hidden text-xs text-muted lg:block">{w.asset_class ?? ""}</span>
+            <PriceCells price={p.price} change={p.change} />
             <span className="flex justify-end">
               <TradeButtons symbol={w.symbol} assetId={w.asset_id ?? undefined} held={held} priced={p.price !== null} />
             </span>
@@ -259,7 +274,7 @@ function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
           placeholder="Search ticker or company"
           aria-label="Search stocks"
           disabled={watchOnly}
-          className="h-9 w-[260px] border border-edge bg-ink px-3 font-mono text-[13px] text-text outline-none focus:border-muted disabled:opacity-40"
+          className="h-11 w-full border border-edge bg-ink px-3 font-mono text-base sm:w-[260px] md:h-9 md:text-[13px] text-text outline-none focus:border-muted disabled:opacity-40"
         />
         <Segmented
           label="Issuer"
@@ -281,7 +296,7 @@ function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
       </div>
       {stocks.error && <Banner tone="error" title="Couldn't load stocks">{stocks.error.message}</Banner>}
       {watch.error && <Banner tone="error">{watch.error.message}</Banner>}
-      <Card className="flex flex-col px-[22px] py-3">
+      <Card className="flex flex-col px-1.5 py-1.5 md:px-[22px] md:py-3">
         <Header />
         {watchOnly ? (
           <WatchRows items={watchItems} prices={prices} watch={watch} />
@@ -297,7 +312,7 @@ function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
             ))}
             {stocks.data && groups.length === 0 && <p className="py-6 text-sm text-muted">No listings match.</p>}
             {stocks.data && stocks.data.total > PAGE_SIZE && (
-              <div className="flex items-center justify-between pt-3 text-sm text-muted">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-3 pb-2 text-sm text-muted lg:px-0 lg:pb-0">
                 <span>
                   {stocks.data.total.toLocaleString("en-US")} underlyings · page {page} of {pages}
                 </span>
@@ -329,7 +344,7 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
   return (
     <>
       {assets.error && <Banner tone="error">{assets.error.message}</Banner>}
-      <Card className="flex flex-col px-[22px] py-3">
+      <Card className="flex flex-col px-1.5 py-1.5 md:px-[22px] md:py-3">
         <Header />
         {assets.isPending && (
           <div className="py-6">
@@ -355,9 +370,8 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
                   <Mono className="text-xs text-muted">{t.symbol}</Mono>
                 </span>
               </span>
-              <span className="text-xs text-muted">{chainName(t.chain)}</span>
-              <Mono className="text-right text-sm">{usd(p.price)}</Mono>
-              <PriceChange ratio={p.change} className="text-right text-sm" />
+              <span className="hidden text-xs text-muted lg:block">{chainName(t.chain)}</span>
+              <PriceCells price={p.price} change={p.change} />
               <span className="flex justify-end">
                 <TradeButtons symbol={t.symbol} assetId={t.asset_id} held={held} priced={p.price !== null} />
               </span>
@@ -378,7 +392,7 @@ export function MarketsBrowse() {
   const watch = useWatch();
   return (
     <Page title="Markets" subtitle="Crypto and tokenised stocks you can trade on True Markets. Search, watch, and open one to buy or sell.">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
         <Segmented
           label="Asset class"
           value={tab}

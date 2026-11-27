@@ -255,7 +255,7 @@ export function Shifts() {
             />
           </Card>
 
-          <div className="grid grid-cols-[340px_1fr] items-start gap-4">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[340px_1fr]">
             <div className="flex max-h-[900px] flex-col gap-2 overflow-y-auto pr-1">
               {list.map((r) => (
                 <ShiftCard key={r.event_id} r={r} selected={r.event_id === selected} onSelect={() => setPicked(r.event_id)} />

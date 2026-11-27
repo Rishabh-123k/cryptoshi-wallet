@@ -85,9 +85,9 @@ function Entry({ e }: { e: JournalEntry }) {
   const posts = e.evidence?.event?.posts.filter((p) => e.cited_post_ids.includes(p.post_id)) ?? [];
   const simulated = e.dry_run || e.status === "dry_run";
   return (
-    <Card className="flex flex-col gap-4 p-5">
+    <Card className="flex min-w-0 flex-col gap-4 p-4 md:p-5">
       <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <span className="text-[15px] font-bold capitalize">
             {e.view ? `${e.view.side.toUpperCase()} view · ${usd(e.usd_amount)} ${e.side} of ${e.symbol ?? e.asset}` : `${e.side} ${usd(e.usd_amount)} of ${e.symbol ?? e.asset}`}
           </span>
@@ -117,7 +117,7 @@ function Entry({ e }: { e: JournalEntry }) {
       {e.view && <ViewCard view={e.view} symbol={e.symbol ?? e.asset} />}
 
       {e.snapshot_id && e.resolution_at && e.thesis && (
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
           <Label>Thesis ladder</Label>
           <span className="flex items-center gap-2 text-sm">
@@ -189,7 +189,7 @@ export function Journal() {
           </ButtonLink>
         </Card>
       )}
-      <div className="grid grid-cols-2 items-start gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
         {journal.data?.map((e) => (
           <Entry key={e.trade_id} e={e} />
         ))}

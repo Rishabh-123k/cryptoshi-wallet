@@ -44,7 +44,7 @@ function CreateJar({ freeUsd }: { freeUsd: number }) {
   }
 
   return (
-    <Card className="flex flex-col gap-4 p-6">
+    <Card className="flex flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 text-[17px] font-bold">New jar</h2>
         <span className="text-[13px] text-muted">Set cash aside for something. It stays in your wallet as cash (USDC or PYUSD), just out of your trading cash.</span>
@@ -58,7 +58,7 @@ function CreateJar({ freeUsd }: { freeUsd: number }) {
           Name
           <input value={name} required maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Holiday" className={INPUT} />
         </label>
-        <label className="col-span-2 grid grid-cols-3 gap-3">
+        <label className="col-span-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <span className="flex flex-col gap-1.5 text-[12px] text-muted">
             Target (optional)
             <input value={target} inputMode="decimal" onChange={(e) => setTarget(sanitizeDecimal(e.target.value))} placeholder="$500" className={`${INPUT} font-mono`} />
@@ -229,18 +229,18 @@ export function Jars() {
       {jars.isLoading && <Spinner />}
       {d && (
         <>
-          <Card className="grid grid-cols-3 gap-5 p-6">
+          <Card className="grid grid-cols-3 gap-3 p-4 md:gap-5 md:p-6">
             <div className="flex flex-col gap-1">
               <Label>Cash (USDC + PYUSD)</Label>
-              <Mono className="text-[24px]">{usd(d.cash_usd)}</Mono>
+              <Mono className="text-[17px] md:text-[24px]">{usd(d.cash_usd)}</Mono>
             </div>
             <div className="flex flex-col gap-1">
               <Label>In jars</Label>
-              <Mono className="text-[24px]">{usd(d.allocated_usd)}</Mono>
+              <Mono className="text-[17px] md:text-[24px]">{usd(d.allocated_usd)}</Mono>
             </div>
             <div className="flex flex-col gap-1">
               <Label>Not in jars</Label>
-              <Mono className="text-[24px] text-up">{usd(d.available_usd)}</Mono>
+              <Mono className="text-[17px] text-up md:text-[24px]">{usd(d.available_usd)}</Mono>
             </div>
           </Card>
           {over && (
@@ -248,7 +248,7 @@ export function Jars() {
               A trade or send spent {usd(d.over_allocated_usd)} of jar money. Jars keep their amounts, so move money out or add cash to cover them.
             </Banner>
           )}
-          <div className="grid grid-cols-[1fr_1.4fr] items-start gap-5">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[1fr_1.4fr] lg:gap-5">
             <CreateJar freeUsd={free} />
             <div className="grid grid-cols-1 gap-4">
               {d.jars.map((j) => (

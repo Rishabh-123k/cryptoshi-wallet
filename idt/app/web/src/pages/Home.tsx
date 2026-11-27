@@ -27,8 +27,8 @@ function PnlCard() {
   );
   const change = h ? Number(h.change_usd) : 0;
   return (
-    <Card className="flex flex-col gap-3 px-[26px] py-[22px]">
-      <div className="flex items-center justify-between gap-4">
+    <Card className="flex flex-col gap-3 px-4 py-[18px] md:px-[26px] md:py-[22px]">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
           <h2 className="m-0 text-[17px] font-bold">Profit and loss</h2>
           {h && (
@@ -59,7 +59,7 @@ function JarsStrip() {
   const list = jars.data?.jars ?? [];
   if (jars.isError) return null;
   return (
-    <Card className="flex flex-col gap-3 px-[26px] py-[18px]">
+    <Card className="flex flex-col gap-3 px-4 py-[18px] md:px-[26px]">
       <div className="flex items-baseline justify-between">
         <h2 className="m-0 text-[17px] font-bold">Jars</h2>
         <Link to="/jars" className="text-sm">
@@ -69,7 +69,7 @@ function JarsStrip() {
       {list.length === 0 ? (
         <span className="text-sm text-muted">Set cash aside for a goal. It stays in your wallet, out of your trading cash.</span>
       ) : (
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {list.slice(0, 4).map((j) => {
             const p = jarProgress(j.allocated_usd, j.target_usd);
             return (
@@ -92,7 +92,8 @@ function JarsStrip() {
   );
 }
 
-const HOLDING_GRID = "grid grid-cols-[2.2fr_1.3fr_1fr_1fr_0.8fr_1.3fr] items-center gap-2";
+// Phones: asset (with balance) · value and 24h stacked · trade. lg and up: the full six-column table.
+const HOLDING_GRID = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 lg:grid-cols-[2.2fr_1.3fr_1fr_1fr_0.8fr_1.3fr] lg:gap-2";
 
 function HoldingRow({ h, assetId }: { h: Holding; assetId?: string }) {
   const navigate = useNavigate();
@@ -111,17 +112,20 @@ function HoldingRow({ h, assetId }: { h: Holding; assetId?: string }) {
       }}
       className={`${HOLDING_GRID} border-b border-line py-3.5 ${h.cash ? "" : "cursor-pointer hover:bg-hover focus-visible:bg-hover"}`}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center gap-3">
         <AssetTile symbol={h.symbol} icon={h.icon} />
-        <span className="flex flex-col gap-0.5">
-          <span className="text-[15px] font-bold">{h.cash ? `Cash (${h.symbol})` : h.name}</span>
-          <span className="text-xs text-muted">{chainName(h.chain)}</span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="truncate text-[15px] font-bold">{h.cash ? `Cash (${h.symbol})` : h.name}</span>
+          <span className="truncate text-xs text-muted">{chainName(h.chain)}</span>
+          <Mono className="truncate text-xs text-muted lg:hidden">{tokenAmount(h.total, h.symbol)}</Mono>
         </span>
       </div>
-      <Mono className="text-right text-sm">{tokenAmount(h.total, h.symbol)}</Mono>
-      <Mono className="text-right text-sm text-muted">{usd(h.price)}</Mono>
-      <Mono className="text-right text-sm">{usd(h.value)}</Mono>
-      <PriceChange ratio={h.change} className="text-right text-sm" />
+      <Mono className="hidden text-right text-sm lg:block">{tokenAmount(h.total, h.symbol)}</Mono>
+      <Mono className="hidden text-right text-sm text-muted lg:block">{usd(h.price)}</Mono>
+      <span className="flex flex-col items-end gap-0.5 lg:contents">
+        <Mono className="text-right text-sm">{usd(h.value)}</Mono>
+        <PriceChange ratio={h.change} className="text-right text-xs lg:text-sm" />
+      </span>
       <span className="flex justify-end">{!h.cash && <TradeButtons symbol={h.symbol} assetId={assetId} held={held} />}</span>
     </div>
   );
@@ -157,21 +161,21 @@ export function Home() {
       {unpriced && <Banner>Portfolio pricing unavailable; showing live market prices.</Banner>}
       {portfolio.error && <Banner tone="error">{portfolio.error.message}</Banner>}
 
-      <div className="grid grid-cols-[2fr_1fr] gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[2fr_1fr] lg:gap-5">
         <Card className="flex flex-col overflow-hidden">
-          <div className="relative flex h-[190px] flex-col gap-2 p-7">
+          <div className="relative flex h-[160px] flex-col gap-2 p-5 md:h-[190px] md:p-7">
           <GridHorizon />
           <span className="relative">
             <Label>Total balance</Label>
           </span>
-          <Mono className="relative text-[52px] leading-tight">{total === null ? "—" : usd(total)}</Mono>
+          <Mono className="relative text-[40px] leading-tight md:text-[52px]">{total === null ? "—" : usd(total)}</Mono>
           {priced && (
             <Mono className={`relative text-[15px] ${Number(priced.change_24h_usd) < 0 ? "text-down" : "text-up"}`}>
               {signedUsd(priced.change_24h_usd)} ({percent(toRatio(priced.change_24h_pct, 100))}) today
             </Mono>
           )}
           </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-edge px-7 py-3 text-[13px] text-muted">
+          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-edge px-5 py-3 text-[13px] text-muted md:px-7">
             <span>
               Invested <Mono className="text-text">{usd(invested)}</Mono>
             </span>
@@ -186,7 +190,7 @@ export function Home() {
             </span>
           </div>
         </Card>
-        <Card className="grid grid-cols-2 content-center gap-2.5 p-[22px]">
+        <Card className="grid grid-cols-2 content-center gap-2.5 p-4 md:p-[22px]">
           <ButtonLink to="/trade">Buy</ButtonLink>
           <ButtonLink to="/trade?side=sell" variant="secondary">
             Sell
@@ -203,10 +207,10 @@ export function Home() {
       {ready && <JarsStrip />}
       {ready && <PnlCard />}
 
-      <div className="grid flex-1 grid-cols-[2fr_1fr] gap-5">
-        <Card className="flex flex-col px-[26px] py-[22px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] flex-1 items-start gap-4 lg:grid-cols-[2fr_1fr] lg:items-stretch lg:gap-5">
+        <Card className="flex flex-col px-4 py-[18px] md:px-[26px] md:py-[22px]">
           <h2 className="m-0 mb-2 text-[17px] font-bold">Holdings</h2>
-          <div className={`${HOLDING_GRID} border-b border-edge py-2.5 text-xs tracking-[0.08em] text-muted`}>
+          <div className={`${HOLDING_GRID} hidden border-b border-edge py-2.5 text-xs tracking-[0.08em] text-muted lg:grid`}>
             <span>ASSET</span>
             <span className="text-right">BALANCE</span>
             <span className="text-right">PRICE</span>
@@ -229,7 +233,7 @@ export function Home() {
           )}
         </Card>
 
-        <Card className="flex flex-col px-[26px] py-[22px]">
+        <Card className="flex flex-col px-4 py-[18px] md:px-[26px] md:py-[22px]">
           <div className="mb-2 flex items-baseline justify-between">
             <h2 className="m-0 text-[17px] font-bold">Recent activity</h2>
             <Link to="/activity" className="text-sm">
@@ -241,8 +245,8 @@ export function Home() {
             return (
               <div key={tx.id} className="flex items-center gap-3 border-b border-line py-3">
                 <TxGlyph glyph={view.glyph} color={view.glyphColor} />
-                <div className="flex flex-1 flex-col gap-0.5">
-                  <span className="text-sm font-bold">{view.title}</span>
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-sm font-bold">{view.title}</span>
                   <span className="text-xs text-muted">{relativeTime(tx.created_at)}</span>
                 </div>
                 <TxAmount amount={view.amount} value={view.value} />

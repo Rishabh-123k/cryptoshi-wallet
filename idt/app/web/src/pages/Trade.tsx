@@ -426,7 +426,7 @@ function Ticket({
   const decimals = buy ? 2 : (position?.decimals ?? 6);
 
   return (
-    <Card className="flex flex-col gap-[18px] p-6">
+    <Card className="flex min-w-0 flex-col gap-[18px] p-4 md:p-6">
       <div className="grid grid-cols-2 gap-1.5 rounded-[14px] border border-edge bg-ink p-1">
         {(["buy", "sell"] as const).map((s) => (
           <button
@@ -446,7 +446,7 @@ function Ticket({
 
       <label className="flex flex-col items-center gap-1.5 pt-3.5 pb-1">
         <Label>{buy ? "You pay" : "You sell"}</Label>
-        <span className="flex items-baseline gap-2 font-mono text-[56px]">
+        <span className="flex items-baseline gap-2 font-mono text-[44px] md:text-[56px]">
           {buy && <span className="text-muted">$</span>}
           <input
             value={amount}
@@ -550,7 +550,7 @@ function OpenOrderRow({ order }: { order: OpenOrder }) {
   const err = cancel.error ?? sign.error;
   const symbol = order.asset_symbol ?? order.base_asset;
   return (
-    <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)] items-center gap-3 border-b border-line py-3 text-sm">
+    <div className="grid grid-cols-2 items-center gap-3 border-b border-line py-3 text-sm lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)]">
       <span className="flex flex-col gap-0.5">
         <span className="font-bold capitalize">
           {order.side} {symbol}
@@ -562,7 +562,7 @@ function OpenOrderRow({ order }: { order: OpenOrder }) {
       <Mono className="text-right">{tokenAmount(order.qty)}{order.qty_unit === "quote" ? " USD" : ` ${symbol}`}</Mono>
       <Mono className="text-right text-muted">{order.price ? usd(order.price) : "market"}</Mono>
       <span className="text-amber capitalize">{order.status.replace("_", " ")}</span>
-      <span className="flex flex-col items-end gap-1">
+      <span className="col-span-2 flex flex-col items-end gap-1 lg:col-span-1">
         {result?.status === "awaiting_signature" ? (
           <Button
             variant="secondary"
@@ -703,7 +703,7 @@ export function Trade() {
       {!token ? (
         <Spinner />
       ) : (
-        <div className="grid flex-1 grid-cols-[0.8fr_1.05fr_1.25fr] items-start gap-5">
+        <div className="grid grid-cols-[minmax(0,1fr)] flex-1 items-start gap-4 lg:grid-cols-[0.8fr_1.05fr_1.25fr] lg:gap-5">
           <div className="flex flex-col gap-4">
             <TokenList
               tokens={tokens}

@@ -168,14 +168,14 @@ function AddMoney({ solana }: { solana: Wallet | undefined }) {
   }
 
   return (
-    <Card className="flex flex-col gap-5 p-7">
-      <div className="flex items-baseline justify-between gap-4">
+    <Card className="flex flex-col gap-5 p-4 md:p-7">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="m-0 text-[19px] font-bold">Add money</h2>
         <span className="text-xs text-muted">Through True Markets ramps · arrives as USDC</span>
       </div>
       <div className="flex flex-col gap-2">
         <Label>Pay with</Label>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {ONRAMP.map((p) => (
             <ProviderCard key={p.id} id={p.id} detail={p.detail} selected={provider === p.id} disabled={create.isPending} onSelect={() => setProvider(p.id)} />
           ))}
@@ -196,8 +196,8 @@ function AddMoney({ solana }: { solana: Wallet | undefined }) {
           {errorText(create.error).message}
         </Banner>
       )}
-      <div className="flex items-center gap-4">
-        <Button className="h-11 px-5 text-sm" disabled={!valid || create.isPending} onClick={start}>
+      <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-4">
+        <Button className="h-11 shrink-0 px-5 text-sm" disabled={!valid || create.isPending} onClick={start}>
           {create.isPending ? "Opening…" : `Continue to ${name} ↗`}
         </Button>
         <span className="text-xs text-muted">Opens {name} in a new tab. You pay there; cryptoshi never sees your card or bank.</span>
@@ -272,9 +272,9 @@ function CashOut() {
   const secondsLeft = step.kind === "review" ? Math.max(0, Math.ceil((Date.parse(step.prepared.confirm.expires_at) - now) / 1000)) : 0;
 
   return (
-    <Card className="flex flex-col gap-5 p-7">
-      <div className="flex items-baseline justify-between gap-4">
-        <h2 className="m-0 flex items-center gap-3 text-[19px] font-bold">
+    <Card className="flex flex-col gap-5 p-4 md:p-7">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h2 className="m-0 flex flex-wrap items-center gap-3 text-[19px] font-bold">
           Cash out
           {guard.data && (dryRun ? <Badge tone="amber">DRY_RUN · simulated</Badge> : <Badge tone="down">LIVE</Badge>)}
         </h2>
@@ -282,7 +282,7 @@ function CashOut() {
       </div>
       <div className="flex flex-col gap-2">
         <Label>Pay out to</Label>
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {OFFRAMP.map((p) => (
             <ProviderCard key={p.id} id={p.id} detail={p.detail} selected={provider === p.id} disabled={step.kind !== "idle" || busy} onSelect={() => setProvider(p.id)} />
           ))}
@@ -300,8 +300,8 @@ function CashOut() {
       )}
 
       {step.kind === "idle" && (
-        <div className="flex items-center gap-4">
-          <Button className="h-11 px-5 text-sm" disabled={!valid || overCap || busy} onClick={start}>
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <Button className="h-11 shrink-0 px-5 text-sm" disabled={!valid || overCap || busy} onClick={start}>
             {create.isPending ? "Starting…" : dryRun ? `Start cash-out to ${name} (simulated)` : `Start cash-out with ${name} ↗`}
           </Button>
           <span className="text-xs text-muted">
@@ -339,7 +339,7 @@ function CashOut() {
             <DetailRow label="Paid out to" value={step.ramp.provider_name} />
             <DetailRow label="Confirmation" value={secondsLeft > 0 ? `valid ${secondsLeft}s` : "expired"} last />
           </div>
-          <span className="flex gap-3">
+          <span className="flex flex-wrap gap-3">
             {secondsLeft > 0 ? (
               <Button className="h-11 px-5 text-sm" disabled={busy} onClick={() => confirm(step.ramp, step.prepared)}>
                 {execute.isPending ? "Signing and sending…" : `Confirm cash-out ${usd(step.prepared.amount_usd)}${step.prepared.simulated ? " (simulated)" : ""}`}
@@ -358,7 +358,7 @@ function CashOut() {
 
       {step.kind === "sent" &&
         (step.status === "dry_run" ? (
-          <div role="status" className="flex items-center justify-between gap-3 border border-warn-edge bg-warn-bg px-4 py-3.5 text-sm">
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 border border-warn-edge bg-warn-bg px-4 py-3.5 text-sm">
             <span>Simulated (dry run): nothing was created, signed or sent, and no funds moved.</span>
             <Button variant="secondary" className="h-9 px-4 text-sm" onClick={reset}>
               Done
@@ -389,11 +389,11 @@ function WalletCard({ wallet }: { wallet: Wallet }) {
   }
 
   return (
-    <Card className="flex items-center gap-7 p-7">
+    <Card className="flex flex-col items-center gap-5 p-4 sm:flex-row sm:gap-7 md:p-7">
       <div className="shrink-0 rounded-2xl bg-text p-3">
         <QRCodeSVG value={wallet.address} size={132} bgColor="#F4F0FF" fgColor="#0D0A17" title={`${chain.name} address QR code`} />
       </div>
-      <div className="flex min-w-0 flex-col gap-3.5">
+      <div className="flex w-full min-w-0 flex-col gap-3.5">
         <div className="flex items-center gap-2.5">
           <AssetTile symbol={chain.symbol} size={32} />
           <h3 className="m-0 font-display text-[18px] font-bold">{chain.name}</h3>
@@ -433,7 +433,7 @@ export function AddFunds() {
         <h2 className="m-0 text-[19px] font-bold">Send crypto from another wallet</h2>
         <p className="m-0 text-sm text-muted">Send from any wallet or exchange to your cryptoshi address.</p>
       </div>
-      <div className="grid grid-cols-2 gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2 lg:gap-5">
         {me.data?.wallets.map((wallet) => <WalletCard key={wallet.address} wallet={wallet} />)}
       </div>
       <Banner title="Match the network to the address">

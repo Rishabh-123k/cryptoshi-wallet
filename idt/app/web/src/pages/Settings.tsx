@@ -5,7 +5,7 @@ import { Badge, Banner, Button, Card, DetailRow, Label, Spinner } from "../compo
 import { chainName, passwordProblem, shortAddress, usd } from "../format.ts";
 import { useTradeGuard } from "../idt.ts";
 
-const INPUT = "h-11 rounded-xl border border-edge bg-ink px-3.5 text-sm text-text outline-none focus:border-muted";
+const INPUT = "h-11 rounded-xl border border-edge bg-ink px-3.5 text-base text-text md:text-sm outline-none focus:border-muted";
 
 function PasswordCard() {
   const change = useChangePassword();
@@ -34,7 +34,7 @@ function PasswordCard() {
 
   const wrong = change.error instanceof ApiError && change.error.code === "wrong_password";
   return (
-    <Card className="flex flex-col gap-4 p-6">
+    <Card className="flex flex-col gap-4 p-4 md:p-6">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 text-[17px] font-bold">Change password</h2>
         <span className="text-[13px] text-muted">Changing it signs out every other session. This browser stays signed in.</span>
@@ -95,7 +95,7 @@ export function Settings() {
   const me = useMe();
   return (
     <Page title="Settings" subtitle="Your account, password and the trading safety rails.">
-      <div className="grid grid-cols-2 items-start gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2 lg:gap-5">
         <PasswordCard />
         <div className="flex flex-col gap-5">
           <GuardCard />

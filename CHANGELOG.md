@@ -3,6 +3,17 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:19 — frontend-agent — feat(web): every page reflows to one column on phones, tables become cards
+- `idt/app/web/src/pages/Home.tsx`: balance, actions, holdings and activity stack below lg; the holdings table becomes rows of asset (with balance) · value over 24h · Buy/Sell; jars strip 2-up; P&L header wraps.
+- `pages/Browse.tsx` (Markets): rows become compact cards (star · name · price over 24h · inline Buy/Sell) below lg via a `PriceCells` cell that is `lg:contents` on desktop; issuer/network columns and the header row show from lg; full-width search; pagination wraps.
+- `pages/AssetDetail.tsx`: price header wraps (price under the name), tabs and full-width chart, then the position card and listings stack; the predictions ladder/ticket grid stacks.
+- `pages/Trade.tsx`: the three columns stack; 44px amount on phones; open-order rows reflow to two columns.
+- `pages/AddFunds.tsx`: provider cards in a 2×2 grid below lg; action buttons stack over their note; wallet cards stack with the QR on top. `pages/Activity.tsx`: rows become two-line cards (what · amount, status · when); filters wrap; the drawer is full-screen (shell commit). `pages/Jars.tsx`, `Settings.tsx`, `Send.tsx`, `Journal.tsx`, `Markets.tsx` (Distributions), `Shifts.tsx`: grids stack below lg; tables scroll inside their card.
+- `components/OffHoursBadge.tsx`: shorter "US closed · 24/7 on-chain" label below sm. `styles.css`: keyboard hints also hidden below md; phone inputs are at least 16px (no iOS focus zoom).
+- All stacked grids use `grid-cols-[minmax(0,1fr)]` so long content truncates instead of widening the page. Charts already track their container with ResizeObserver (`useWidth` in charts.tsx), so no change there.
+- Verified with `scratchpad/pw/mshots.mjs` (390×844 @2x, touch): no horizontal overflow on /, /markets, /asset/AAPLX, /trade, /add-funds, /activity, /jars, /settings, /send, /journal, /predictions; desktop (1512×900) screenshots unchanged.
+- Tests: npm test passing; `tsc -p web` clean.
+
 ## 2026-11-27 15:17 — deploy-agent — feat(deploy): one-machine Fly.io deployment (Node server and engine) with DEPLOY.md
 - `Dockerfile` (new, repo root, build context is the repo):
   - Multi-stage: the Vite web build; `npm ci --omit=dev`; the engine venv at `/opt/venv` from `idt/requirements.txt`.

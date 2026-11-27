@@ -35,7 +35,9 @@ const STATUS: Record<TransactionDetail["status"], { label: string; color: string
   canceled: { label: "Canceled", color: "text-down", dot: "bg-down" },
 };
 
-const ROW_GRID = "grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.6fr)] items-center";
+// Phones: a two-line card (what · amount, then status · when); lg and up: the five-column table.
+const ROW_GRID =
+  "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.6fr)] lg:gap-x-0 lg:gap-y-0";
 
 function stamp(iso: string | null | undefined): string {
   return iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
@@ -117,7 +119,7 @@ export function Activity() {
 
   return (
     <Page title="Activity" subtitle="Every trade, deposit, send, top-up and cash-out on your account.">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {FILTERS.map((f) => {
           const active = f.value === filter;
           return (
@@ -147,8 +149,8 @@ export function Activity() {
 
       {pages.error && <ErrorState title="Couldn't load activity" error={pages.error} onRetry={() => void pages.refetch()} retrying={pages.isFetching} />}
 
-      <Card className="flex-1 px-[26px] pt-2 pb-3">
-        <div className={`${ROW_GRID} border-b border-edge py-3.5 text-xs tracking-[0.08em] text-muted`}>
+      <Card className="flex-1 px-4 pt-1 pb-3 md:px-[26px] md:pt-2">
+        <div className={`${ROW_GRID} hidden border-b border-edge py-3.5 text-xs tracking-[0.08em] text-muted lg:grid`}>
           <span>ACTIVITY</span>
           <span className="text-right">AMOUNT</span>
           <span className="pl-8">STATUS</span>
@@ -172,22 +174,22 @@ export function Activity() {
               onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOpen(tx.id)}
               className={`${ROW_GRID} cursor-pointer border-b border-line py-3.5 hover:bg-hover`}
             >
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-0 items-center gap-3">
                 <TxGlyph glyph={view.glyph} color={view.glyphColor} />
                 <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-[15px] font-bold">{view.title}</span>
+                  <span className="truncate text-[15px] font-bold">{view.title}</span>
                   <span className="truncate text-xs text-muted" title={view.detail}>
                     {view.detail}
                   </span>
                 </div>
               </div>
               <TxAmount amount={view.amount} value={view.value} />
-              <span className={`flex items-center gap-2 pl-8 text-sm ${status.color}`}>
+              <span className={`flex items-center gap-2 pl-12 text-sm lg:pl-8 ${status.color}`}>
                 <span className={`size-2 rounded-full ${status.dot}`} />
                 {status.label}
               </span>
-              <span className="text-sm text-muted">{relativeTime(tx.created_at)}</span>
-              <span className="text-right text-sm">
+              <span className="text-right text-sm text-muted lg:text-left">{relativeTime(tx.created_at)}</span>
+              <span className="hidden text-right text-sm lg:block">
                 {tx.explorer_url ? (
                   <a href={tx.explorer_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
                     View

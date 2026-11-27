@@ -68,11 +68,11 @@ function SourceBadge({ source, venue }: { source: "market" | "model"; venue: str
 function PriceHeader({ d, livePrice, liveChange }: { d: MarketDetail; livePrice: string | null; liveChange: number | null }) {
   const toggle = useToggleWatch();
   return (
-    <Card className="flex items-center gap-5 p-6">
+    <Card className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4 md:flex-nowrap md:p-6">
       <AssetTile symbol={d.underlying} icon={d.icon} size={52} />
-      <div className="flex flex-1 flex-col gap-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-center gap-3">
-          <span className="text-[22px] font-bold">{d.name}</span>
+          <span className="truncate text-[19px] font-bold md:text-[22px]">{d.name}</span>
           <WatchStar
             symbol={d.symbol}
             watched={d.watchlisted}
@@ -80,7 +80,7 @@ function PriceHeader({ d, livePrice, liveChange }: { d: MarketDetail; livePrice:
             onToggle={() => toggle.mutate({ symbol: d.symbol, watched: d.watchlisted })}
           />
         </span>
-        <span className="flex items-center gap-2 text-[13px] text-muted">
+        <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
           <Mono>{d.symbol}</Mono>· {d.asset_class === "stock" ? `${issuerLabel(d.issuer)} · ` : ""}
           {d.chain ? chainName(d.chain) : d.venue}
           {d.orderable ? <Badge tone="up">tradeable</Badge> : <Badge title={d.unavailable_reason ?? undefined}>view only</Badge>}
@@ -88,8 +88,8 @@ function PriceHeader({ d, livePrice, liveChange }: { d: MarketDetail; livePrice:
         </span>
         {toggle.error && <span className="text-xs text-down">{toggle.error.message}</span>}
       </div>
-      <div className="flex flex-col items-end gap-1">
-        <Mono className="text-[34px] leading-none">{usd(livePriceOrNull(livePrice))}</Mono>
+      <div className="flex w-full items-baseline gap-3 md:w-auto md:flex-col md:items-end md:gap-1">
+        <Mono className="text-[30px] leading-none md:text-[34px]">{usd(livePriceOrNull(livePrice))}</Mono>
         <PriceChange ratio={liveChange} className="text-sm" />
       </div>
     </Card>
@@ -108,8 +108,8 @@ function CandleCard({ symbol, window, onWindow }: { symbol: string; window: Cand
     [candles],
   );
   return (
-    <Card className="flex flex-col gap-4 p-6">
-      <div className="flex items-center justify-between gap-4">
+    <Card className="flex min-w-0 flex-col gap-4 p-4 md:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 md:gap-4">
         <h2 className="m-0 text-lg font-bold">Price</h2>
         <Segmented label="Chart window" value={window} onChange={onWindow} options={WINDOWS.map((w) => ({ value: w, label: w }))} />
       </div>
@@ -130,8 +130,8 @@ function ListingsCard({ listings, current }: { listings: CatalogListing[]; curre
   const others = listings.filter((l) => l !== best && spreadBps.get(l.id) !== null);
   const widest = others.length ? Math.max(...others.map((l) => Math.abs(spreadBps.get(l.id)!))) : null;
   return (
-    <Card className="flex flex-col px-6 py-5">
-      <div className="mb-2 flex items-baseline justify-between gap-3">
+    <Card className="flex flex-col px-4 py-4 md:px-6 md:py-5">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="m-0 text-[17px] font-bold">Listings across issuers</h2>
         {best && widest !== null && <span className="text-xs text-muted">vs best · spread up to {formatBps(widest).replace(/^[+−]/, "")}</span>}
       </div>
@@ -484,7 +484,7 @@ function StockSection({ detail }: { detail: MarketDetail }) {
       </div>
       <LadderCard underlying={detail.underlying} horizon={horizon} symbol={engineSymbol} />
       {contracts.error && <Banner tone="error" title="No contracts for this horizon">{contracts.error.message}</Banner>}
-      <div className="grid grid-cols-[1.1fr_1fr] items-start gap-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[1.1fr_1fr] lg:gap-5">
         <ContractsCard data={contracts.data} pick={livePick} onPick={setPick} noDisabled={noDisabled} />
         {!listing ? (
           <Banner title="View only">
@@ -626,7 +626,7 @@ export function AssetDetail() {
             ]}
           />
           {tab === "overview" ? (
-            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start gap-5">
+            <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-5">
               <CandleCard symbol={d.symbol} window={chartWindow} onWindow={setChartWindow} />
               <div className="flex flex-col gap-4">
                 {d.asset_class === "stock" ? (

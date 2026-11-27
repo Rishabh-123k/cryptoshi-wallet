@@ -93,9 +93,18 @@
   }
 
   /* Keyboard shortcut hints ([W], "press B") mean nothing on a touch screen. */
-  @media (hover: none) and (pointer: coarse) {
+  @media (max-width: 47.99rem), (hover: none) and (pointer: coarse) {
     .kbd-hint {
       display: none !important;
+    }
+  }
+
+  /* iOS zooms into any field under 16px on focus; keep phone inputs at 16px or more. */
+  @media (max-width: 47.99rem) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em) !important;
     }
   }
 
