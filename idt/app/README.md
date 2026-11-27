@@ -34,7 +34,7 @@ New since the fork (`git log f8cff29..HEAD`, about 25 commits; `idt/app` alone i
 | Live status | A relay of True Markets account events (`/v1/events`) to the browser, which refreshes a ticket's settlement and Activity the moment an order, transfer or ramp changes, with polling as the fallback |
 | Jars | Named pots of cash set aside from the wallet's stablecoins (a ledger allocation only). The trade ticket warns before a buy dips into them |
 | Safety | TradeGuard caps and confirm tokens on orders and cash-outs, `DRY_RUN` simulation labelled "simulated" everywhere, and serialized live executes |
-| Engine | FastAPI service: Polymarket and Kalshi ladders → implied distributions, a lognormal fallback model, stock ladders (Kalshi index ladders scaled to SPY/QQQ), a trade and view journal, and a SQLite fallback store when Snowflake is unreachable |
+| Engine | FastAPI service: Polymarket and Kalshi ladders → implied distributions, a lognormal fallback model, stock ladders (Kalshi index ladders scaled to SPY/QQQ), a trade and view journal, and Postgres / Snowflake / SQLite stores with automatic fallback |
 
 The `CHANGELOG.md` at the repo root lists every change with its files and test results.
 
@@ -74,8 +74,8 @@ Node server (Hono, port 4747)  ─── org token + TM-On-Behalf-Of ──▶  
 Python engine (FastAPI, port 8787)  ──▶  Polymarket, Kalshi, True Markets market data
    │
    ▼
-Stores: customers in data/customers.json (atomic JSON writes; Jars, watchlist, address book)
-        engine journal and snapshots in Snowflake, or SQLite (idt/data/idt.sqlite) when Snowflake is unreachable
+Stores: customers (Jars, watchlist, address book) in Supabase Postgres when DATABASE_URL is set, else data/customers.json
+        engine journal and snapshots: Postgres, then Snowflake, then SQLite (idt/data/idt.sqlite), whichever answers first
 ```
 
 - `web/src`: pages for Wallet, Jars, Markets, the asset page (Overview and Predictions), Trade, Send, Add funds, Activity, Distributions, Journal and Settings. The QuickTrade drawer is `components/QuickTrade.tsx`.
@@ -89,7 +89,7 @@ Requirements: Node 22+, Python 3.13 with a venv at `idt/.venv`, and a True Marke
 ```sh
 cd idt && python -m venv .venv && .venv/bin/pip install -r requirements.txt   # the engine
 cd app && npm install
-cp .env.example .env            # keep DRY_RUN=true (the default)
+cp .env.example .env            # keep DRY_RUN=true (the default); DATABASE_URL is optional (see ../../supabase/README.md)
 # put the org API key JSON into idt/app/.secrets/ (gitignored)
 npm run dev                     # engine :8787, API :4747, web http://localhost:5173
 ```

@@ -3,6 +3,10 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:08 — main — docs(readme): stores section names the new Postgres option
+- `idt/app/README.md`: the architecture and engine rows now say customers live in Supabase Postgres when `DATABASE_URL` is set (else `data/customers.json`), and the engine store falls back Postgres → Snowflake → SQLite. The setup step points to `supabase/README.md`. This follows the backend-agent's store commits that landed while the README was being written.
+- Tests: docs only.
+
 ## 2026-11-27 15:08 — main — docs: judge-facing README for cryptoshi, plus a root README pointing to it
 - `idt/app/README.md`: rewritten from the Tensho README. It covers the pitch; the fork disclosure (Tensho imported in `f8cff29`, the engine pre-dating it, and what's new since, from `git log f8cff29..HEAD`); a table of Gateway endpoints → features → code; the architecture (web, Node server, Python engine, stores); how to run it locally; safety (DRY_RUN, caps, confirm tokens, signing rules); the US stock restriction; and known limitations (ramps take no network, `/v1/events` 404 on prod, market orders only). Placeholders for the demo URL, reviewer login, live tx hash and video.
 - `README.md` (new, repo root): a short pitch with a pointer to `idt/app/README.md`.
