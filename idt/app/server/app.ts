@@ -13,6 +13,7 @@ import { idtRoutes } from "./routes/idt.ts";
 import { marketRoutes } from "./routes/markets.ts";
 import { orderRoutes } from "./routes/orders.ts";
 import { eventRoutes } from "./routes/events.ts";
+import { healthRoutes } from "./routes/health.ts";
 import { rampRoutes } from "./routes/ramps.ts";
 import { transferRoutes } from "./routes/transfers.ts";
 import { walletRoutes } from "./routes/wallet.ts";
@@ -31,12 +32,15 @@ export interface AppDeps {
   guard: TradeGuard;
   idt: IdtClient;
   notifyPasswordReset: ResetNotifier;
+  // The reviewer login shown on the sign-in page (DEMO_EMAIL/DEMO_PASSWORD), only while DRY_RUN is on.
+  demo?: { email: string; password: string };
 }
 
 const DIST = "./dist";
 
 export function createApp(deps: AppDeps) {
   const app = new Hono()
+    .route("/api", healthRoutes(deps))
     .route("/api", authRoutes(deps))
     .route("/api", walletRoutes(deps))
     .route("/api", orderRoutes(deps))

@@ -3,6 +3,17 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:17 — deploy-agent — feat(server): deploy readiness: TM_API_KEY_JSON, GET /api/health, demo:seed and a loud DRY_RUN-off banner
+- `idt/app/server/tm/apikey.ts`, `tm/token.ts`: `loadOrgKey` takes the key file's JSON from `TM_API_KEY_JSON` (Fly secret) and falls back to the `TM_API_KEY_PATH` file or folder. A parse error never quotes the content (JSON.parse's message would include a snippet of the private key). `orgKeyFile` logs `$TM_API_KEY_JSON` or the path.
+- `server/env.ts`: optional `TM_API_KEY_JSON`, `DEMO_EMAIL` (email) and `DEMO_PASSWORD` (8+ characters). `DRY_RUN` still defaults to on.
+- `server/routes/health.ts` (new), `app.ts`:
+  - `GET /api/health` is the Fly check. It is always 200 while the server runs and returns `ok`, `dry_run`, the customer store (`postgres`/`json`) and the engine's store from `/internal/store` (null if the engine doesn't answer within 1.5 s). No secrets or URLs.
+  - `GET /api/demo-login` returns the reviewer login only while DRY_RUN is on.
+  - `AppDeps.demo` is optional.
+- `server/index.ts`: passes `demo` from `DEMO_EMAIL`/`DEMO_PASSWORD`, and prints a framed `DRY_RUN IS OFF` banner with the caps when execution is live.
+- `server/demo-seed.ts` (new), `package.json` `demo:seed`: creates the reviewer, or resets its password (which bumps the session version), through the real `/signup` and `/login` routes, so a gateway user gets seated exactly as in the browser. It refuses while DRY_RUN is off and prints neither the email nor the password. `routes/auth.ts` now takes `Pick<AppDeps, "gateway" | "notifyPasswordReset">`.
+- Tests: `tm/apikey.test.ts` (env wins, blank falls back, no content in errors), `routes/health.test.ts`, `demo-seed.test.ts` (create, reset without a second gateway user, gateway failure then retry; the gateway is mocked). npm test 355 passed, 1 skipped; typecheck clean; pytest 110 passed, 1 skipped. Smoke run on :4799 with `TM_API_KEY_JSON` and no key path: health, demo-login and the SPA all answered. The True Markets reads were read-only and nothing was signed.
+
 ## 2026-11-27 15:14 — frontend-agent — feat(web): responsive shell for phones: top bar, bottom tab bar, More sheet, bottom-sheet QuickTrade
 - `idt/app/web/src/components/AppShell.tsx`: below md the sidebar is replaced by a top bar (logo + account/settings button) and a fixed bottom tab bar (Wallet, Markets, Trade, Jars, More) that pads for `env(safe-area-inset-bottom)`. More opens a bottom sheet with Send, Add funds, Activity, Predictions (Distributions, Journal), Settings and sign out; it closes on navigation or Escape. The shell drops `min-w-[1100px]`; page padding steps 16px → 32px (md) → 48px (lg). The auth pages hide the brand-art half below md and show the logo over the form. Page titles shrink to 26px on phones and the header pill is hidden there. Desktop (≥ md) layout is unchanged.
 - `components/ui.tsx`: `Drawer` fills the screen below md (safe-area aware, 44px close target); a new `sheet` prop makes it a bottom sheet on phones instead.

@@ -1,14 +1,15 @@
 import { sign } from "node:crypto";
 import { env } from "../env.ts";
-import { readOrgKey, resolveKeyFile } from "./apikey.ts";
+import { loadOrgKey } from "./apikey.ts";
 import { tmFetch } from "./client.ts";
 
 const REMINT_BEFORE_MS = 120_000;
 
-// The path is resolved apart from the key so nothing derived from the key reaches a log.
-export const orgKeyFile = resolveKeyFile(env.TM_API_KEY_PATH);
+// orgKeyFile names where the key came from (a path, or "$TM_API_KEY_JSON"), never anything derived from the key.
+const loaded = loadOrgKey(env.TM_API_KEY_PATH, env.TM_API_KEY_JSON);
+export const orgKeyFile = loaded.source;
 
-const orgKey = readOrgKey(orgKeyFile);
+const orgKey = loaded.key;
 
 interface TokenResponse {
   access_token: string;

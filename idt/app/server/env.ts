@@ -5,6 +5,8 @@ if (existsSync(".env")) process.loadEnvFile(".env");
 
 const schema = z.object({
   TM_API_KEY_PATH: z.string().default(".secrets"),
+  // The key file's JSON content, for hosts without a key file (Fly.io secrets). Wins over TM_API_KEY_PATH. Never logged.
+  TM_API_KEY_JSON: z.string().optional(),
   TM_TOKENS: z
     .string()
     .default(
@@ -33,6 +35,9 @@ const schema = z.object({
     .transform((v) => v.toLowerCase() !== "false"),
   MAX_ORDER_USD: z.coerce.number().positive().default(10),
   MAX_TOTAL_USD: z.coerce.number().positive().default(50),
+  // The reviewer account `npm run demo:seed` creates. The sign-in page shows it only while DRY_RUN is on.
+  DEMO_EMAIL: z.email().optional(),
+  DEMO_PASSWORD: z.string().min(8).optional(),
 });
 
 type Env = z.infer<typeof schema>;

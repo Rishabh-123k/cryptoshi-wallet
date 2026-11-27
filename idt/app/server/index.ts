@@ -25,8 +25,21 @@ const app = createApp({
   idt,
   notifyPasswordReset: printResetLink,
   guard: { dryRun: env.DRY_RUN, maxOrderUsd: env.MAX_ORDER_USD, maxTotalUsd: env.MAX_TOTAL_USD },
+  demo: env.DEMO_EMAIL && env.DEMO_PASSWORD ? { email: env.DEMO_EMAIL, password: env.DEMO_PASSWORD } : undefined,
 });
-if (env.DRY_RUN) console.log("DRY_RUN is on: quotes work, but orders and sends are never signed or executed");
+if (env.DRY_RUN) {
+  console.log("DRY_RUN is on: quotes work, but orders and sends are never signed or executed");
+} else {
+  const bar = "!".repeat(78);
+  console.warn(
+    [
+      bar,
+      "!!  DRY_RUN IS OFF: this server signs and executes REAL mainnet orders, sends and cash-outs.",
+      `!!  Caps: $${env.MAX_ORDER_USD} per order, $${env.MAX_TOTAL_USD} in total. A public deployment must run with DRY_RUN=true.`,
+      bar,
+    ].join("\n"),
+  );
+}
 
 serve({ fetch: app.fetch, port: env.API_PORT }, (info) => {
   console.log(`listening on :${info.port} (True Markets at ${TM_API_URL}, org key file ${orgKeyFile})`);

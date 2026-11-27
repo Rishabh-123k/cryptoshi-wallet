@@ -15,7 +15,8 @@
     "typecheck": "tsc -p server && tsc -p web --noEmit",
     "test": "vitest run",
     "db:migrate": "tsx server/db-tool.ts migrate",
-    "db:import": "tsx server/db-tool.ts import"
+    "db:import": "tsx server/db-tool.ts import",
+    "demo:seed": "tsx server/demo-seed.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.1",

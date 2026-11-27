@@ -2,7 +2,8 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readOrgKey, resolveKeyFile } from "./apikey.ts";
+import { readFileSync } from "node:fs";
+import { loadOrgKey, parseOrgKey, readOrgKey, resolveKeyFile } from "./apikey.ts";
 
 const FIXTURE = "server/tm/testdata/truemarkets-org-api-key-test.json";
 
@@ -53,5 +54,38 @@ describe("api key file", () => {
 
   it("reports a path that does not exist", () => {
     expect(() => readOrgKey("/nonexistent/truemarkets-org-api-key-x.json")).toThrow("cannot read the True Markets API key");
+  });
+});
+
+describe("api key from TM_API_KEY_JSON", () => {
+  const json = readFileSync(FIXTURE, "utf8");
+
+  it("prefers the env content over the key path", () => {
+    const { source, key } = loadOrgKey("/nonexistent/folder", json);
+
+    expect(source).toBe("$TM_API_KEY_JSON");
+    expect(key.keyId).toBe("8a4f1e2b-6c3d-4e5f-8a9b-0c1d2e3f4a5b");
+  });
+
+  it("falls back to the key file when the env var is unset or blank", () => {
+    expect(loadOrgKey(FIXTURE, undefined).source).toBe(FIXTURE);
+    expect(loadOrgKey(folder("k.json"), "  ").key.keyId).toBe("8a4f1e2b-6c3d-4e5f-8a9b-0c1d2e3f4a5b");
+  });
+
+  it("never quotes the content when it is not JSON", () => {
+    const secret = '{"key_id":"k","private_key":{"d":"SECRETSCALAR"';
+    let message = "";
+    try {
+      parseOrgKey(secret, "$TM_API_KEY_JSON");
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain("$TM_API_KEY_JSON is not valid JSON");
+    expect(message).not.toContain("SECRETSCALAR");
+  });
+
+  it("rejects JSON that is not an API key", () => {
+    expect(() => parseOrgKey(JSON.stringify({ key_id: "k" }), "$TM_API_KEY_JSON")).toThrow("is not a True Markets API key file");
+    expect(() => parseOrgKey("null", "$TM_API_KEY_JSON")).toThrow("is not a True Markets API key file");
   });
 });

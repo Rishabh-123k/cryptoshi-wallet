@@ -44,7 +44,7 @@ async function openAccount(email: string, password: string): Promise<Customer> {
   }
 }
 
-export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
+export function authRoutes({ gateway, notifyPasswordReset }: Pick<AppDeps, "gateway" | "notifyPasswordReset">) {
   const resets = resetTokens();
   // Seating is idempotent on external_ref_id, so a failed attempt is finished by sending the same create again.
   async function seatGatewayUser(customer: Customer) {
