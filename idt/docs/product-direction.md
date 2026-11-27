@@ -1,3 +1,12 @@
+## Decisions (user, 2026-11-26)
+- **Pitch adopted:** a 24/7 self-custodied stocks+crypto wallet, with prediction odds as the differentiator. Tagline: "Any stock, any hour, from your own wallet. Know the odds before you buy."
+- **Not an "everything app".** Budgeting is out, except one wallet-native money feature: **Jars** (Wise-style).
+  - Jars are named pots of cash set aside from the wallet's USDC balance, each with an optional goal and progress.
+  - They are a ledger allocation on the customer record. No new on-chain accounts are created.
+  - Money in jars is excluded from "available to trade", and the trade ticket warns before a trade would dip into it.
+- **Ask and Shifts are hidden** from the nav. Their routes redirect to /predictions. The code stays.
+- All other MUST/SHOULD items below are accepted. Submission logistics are deferred.
+
 # cryptoshi: product direction
 
 Written 2026-11-26 (product-agent). This doc is for making decisions; no code was changed. The deadline is **Sun 2026-11-29 23:59 UTC (6:59 pm ET)**, which is about 70 hours away.
