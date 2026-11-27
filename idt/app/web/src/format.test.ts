@@ -6,6 +6,8 @@ import {
   contractLabel,
   describeTransaction,
   isDeposit,
+  livePriceOrNull,
+  orderStockGroups,
   issuerLabel,
   passwordProblem,
   seriesChange,
@@ -139,5 +141,21 @@ describe("deposits", () => {
     expect(view.title).toBe("Received USDC");
     expect(view.amount).toBe("+25 USDC");
     expect(view.value).toBe("$25.00");
+  });
+});
+
+describe("markets ordering and prices", () => {
+  it("treats missing or zero prices as no price", () => {
+    expect(livePriceOrNull("0")).toBeNull();
+    expect(livePriceOrNull("0.00")).toBeNull();
+    expect(livePriceOrNull(null)).toBeNull();
+    expect(livePriceOrNull("")).toBeNull();
+    expect(livePriceOrNull("355.70")).toBe("355.70");
+  });
+
+  it("puts curated names first, then priced rows, then the rest, keeping order otherwise", () => {
+    const g = (underlying: string, price: string | null) => ({ underlying, price });
+    const out = orderStockGroups([g("4GLD", null), g("ABNB", "150"), g("TSLA", "300"), g("ZZZ", "0"), g("AAPL", null), g("ADBE", "500")]);
+    expect(out.map((x) => x.underlying)).toEqual(["AAPL", "TSLA", "ABNB", "ADBE", "4GLD", "ZZZ"]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { qs } from "./api.ts";
+import { ApiError, isUpstreamDown, qs, shouldRetry } from "./api.ts";
 import { mergePrices, normalizeSymbols, parsePriceFrame, startLiveFeed } from "./hooks.ts";
 
 class FakeSource {
@@ -112,5 +112,20 @@ describe("startLiveFeed", () => {
     startLiveFeed({ symbols: [], onPrices: vi.fn(), onMode, poll, timers, createSource: null });
     expect(onMode).toHaveBeenCalledWith("idle");
     expect(poll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("query retry policy", () => {
+  it("never retries a 4xx and retries an upstream outage only once", () => {
+    expect(shouldRetry(0, new ApiError(401, "no"))).toBe(false);
+    expect(shouldRetry(0, new ApiError(503, "snowflake down"))).toBe(true);
+    expect(shouldRetry(1, new ApiError(503, "snowflake down"))).toBe(false);
+    expect(shouldRetry(1, new ApiError(500, "boom"))).toBe(true);
+    expect(shouldRetry(2, new Error("network"))).toBe(false);
+  });
+  it("recognizes 502/503 as an upstream outage", () => {
+    expect(isUpstreamDown(new ApiError(502, "x"))).toBe(true);
+    expect(isUpstreamDown(new ApiError(500, "x"))).toBe(false);
+    expect(isUpstreamDown(new Error("x"))).toBe(false);
   });
 });

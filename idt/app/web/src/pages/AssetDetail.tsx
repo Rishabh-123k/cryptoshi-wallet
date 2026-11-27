@@ -17,11 +17,12 @@ import {
   Mono,
   PriceChange,
   SettlementNotice,
+  ErrorState,
   Spinner,
   TextButton,
   WatchStar,
 } from "../components/ui.tsx";
-import { bucketUnit, cents, chainName, contractLabel, isPositiveDecimal, issuerLabel, sanitizeDecimal, tokenAmount, toRatio, usd, viewProb } from "../format.ts";
+import { livePriceOrNull, bucketUnit, cents, chainName, contractLabel, isPositiveDecimal, issuerLabel, sanitizeDecimal, tokenAmount, toRatio, usd, viewProb } from "../format.ts";
 import { useDebounced, useLivePrices, useNow, usePreparedFlow } from "../hooks.ts";
 import {
   EVIDENCE_ASSET,
@@ -85,7 +86,7 @@ function PriceHeader({ d, livePrice, liveChange }: { d: MarketDetail; livePrice:
         {toggle.error && <span className="text-xs text-down">{toggle.error.message}</span>}
       </div>
       <div className="flex flex-col items-end gap-1">
-        <Mono className="text-[34px] leading-none">{usd(livePrice)}</Mono>
+        <Mono className="text-[34px] leading-none">{usd(livePriceOrNull(livePrice))}</Mono>
         <PriceChange ratio={liveChange} className="text-sm" />
       </div>
     </Card>
@@ -109,7 +110,8 @@ function CandleCard({ symbol, window, onWindow }: { symbol: string; window: Cand
         <h2 className="m-0 text-lg font-bold">Price</h2>
         <Segmented label="Chart window" value={window} onChange={onWindow} options={WINDOWS.map((w) => ({ value: w, label: w }))} />
       </div>
-      {detail.isFetching && points.length === 0 && <Spinner label="Loading candles" />}
+      {detail.isFetching && points.length === 0 && !detail.error && <Spinner label="Loading candles" />}
+      {detail.error && !candles && <ErrorState title="Couldn't load the chart" error={detail.error} onRetry={() => void detail.refetch()} retrying={detail.isFetching} />}
       {candles && (!candles.available || points.length === 0) ? (
         <p className="m-0 py-10 text-center text-sm text-muted">No candle data for this listing's price source.</p>
       ) : (
@@ -137,7 +139,7 @@ function ListingsCard({ listings, current }: { listings: CatalogListing[]; curre
           <span className="text-muted">
             {issuerLabel(l.issuer)} · {l.chain ? chainName(l.chain) : l.venue}
           </span>
-          <Mono className="text-right">{usd(l.price)}</Mono>
+          <Mono className="text-right">{usd(livePriceOrNull(l.price))}</Mono>
           {l.orderable ? <Badge tone="up">tradeable</Badge> : <Badge title={l.unavailable_reason ?? undefined}>view only</Badge>}
         </Link>
       ))}
@@ -170,7 +172,7 @@ function LadderCard({ underlying, horizon, symbol }: { underlying: string; horiz
           {ladder.error.message}
         </Banner>
       )}
-      {ladder.isPending && <Spinner label="Fitting the distribution" />}
+      {ladder.isPending && !ladder.error && <Spinner label="Fitting the distribution" />}
       {l?.model && (
         <span className="text-xs text-model">
           Model: σ {pct(l.model.sigma_annual)} annualized from {l.model.n_returns} returns ({l.model.history})
@@ -503,7 +505,7 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex flex-col gap-1">
         <Label>Your position</Label>
-        {portfolio.isPending ? (
+        {portfolio.isLoading ? (
           <Spinner />
         ) : held.length === 0 ? (
           <Mono className="text-[22px]">None</Mono>

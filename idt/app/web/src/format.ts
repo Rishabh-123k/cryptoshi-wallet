@@ -238,3 +238,22 @@ export function passwordProblem(current: string, next: string, again: string): s
 export function chainFamily(chain: string | null): "solana" | "evm" {
   return chain === "solana" ? "solana" : "evm";
 }
+
+/** A usable live price, or null: a missing, zero or negative price means "no quote", shown as "—", never $0.00. */
+export function livePriceOrNull(value: string | number | null | undefined): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? String(value) : null;
+}
+
+export const POPULAR_STOCKS = ["AAPL", "NVDA", "TSLA", "MSFT", "AMZN", "GOOGL", "META", "SPY", "QQQ", "COIN", "MSTR", "HOOD", "NFLX", "AMD", "PLTR"];
+
+/** Markets default order: the curated popular names (in that order), then groups with a live price, then the rest. */
+export function orderStockGroups<G extends { underlying: string; price: string | null }>(groups: G[], popular: readonly string[] = POPULAR_STOCKS): G[] {
+  const rank = (g: G) => {
+    const p = popular.indexOf(g.underlying.toUpperCase());
+    if (p !== -1) return p;
+    return popular.length + (livePriceOrNull(g.price) ? 0 : 1);
+  };
+  return groups.map((g, i) => ({ g, i, r: rank(g) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.g);
+}

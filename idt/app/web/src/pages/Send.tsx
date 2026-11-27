@@ -148,7 +148,7 @@ export function Send() {
                 ))}
               </div>
             ) : (
-              <span className="text-xs text-faint">{book.isPending ? "Loading contacts…" : `No saved ${family === "evm" ? "EVM" : "Solana"} addresses yet.`}</span>
+              <span className="text-xs text-faint">{book.error ? "Address book unavailable." : book.isLoading ? "Loading contacts…" : `No saved ${family === "evm" ? "EVM" : "Solana"} addresses yet.`}</span>
             )}
             {addressState === "valid" && !saved && (
               <span className="flex items-center gap-2">

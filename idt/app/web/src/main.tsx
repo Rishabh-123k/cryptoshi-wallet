@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
-import { ApiError } from "./api.ts";
+import { shouldRetry } from "./api.ts";
 import { AppShell } from "./components/AppShell.tsx";
 import { Activity } from "./pages/Activity.tsx";
 import { AddFunds } from "./pages/AddFunds.tsx";
@@ -30,7 +30,7 @@ function Moved({ to }: { to: string }) {
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: (failures, err) => !(err instanceof ApiError && err.status < 500) && failures < 2,
+      retry: shouldRetry,
       refetchOnWindowFocus: false,
       staleTime: 10_000,
     },

@@ -4,7 +4,7 @@ import { ExternalLink, SendHorizontal } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { api } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
-import { Banner, Button, Card, Label, Spinner } from "../components/ui.tsx";
+import { Banner, Button, Card, ErrorState, Label, Spinner } from "../components/ui.tsx";
 import { etDate, etDateLabel, etStamp, pct, price, venueMeta, type AskResponse } from "../idt.ts";
 
 const EXAMPLES = [
@@ -205,7 +205,13 @@ export function Ask() {
       </Card>
 
       {ask.isPending && <Spinner label="Retrieving from Snowflake and writing a grounded answer" />}
-      {ask.error && <Banner tone="error" title="Couldn't answer">{ask.error.message}</Banner>}
+      {ask.error && (
+        <ErrorState
+          title="Couldn't answer"
+          error={ask.error}
+          offline="Ask retrieves from Snowflake, which is offline right now. Try again once storage is back."
+        />
+      )}
       {history.map((r, i) => (
         <Answer key={history.length - i} r={r} n={history.length - i} />
       ))}

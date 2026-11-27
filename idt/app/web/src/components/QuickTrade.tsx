@@ -83,12 +83,15 @@ export function TradeButtons({
   orderable = true,
   reason,
   held,
+  priced = true,
 }: {
   symbol: string;
   assetId?: string;
   orderable?: boolean;
   reason?: string | null;
   held: boolean;
+  // Without a live price there's nothing to quote against, so Buy is disabled.
+  priced?: boolean;
 }) {
   const { open } = useQuickTrade();
   if (!orderable) return <Badge title={reason ?? "Not tradeable from this wallet"}>view only</Badge>;
@@ -102,9 +105,11 @@ export function TradeButtons({
       <button
         type="button"
         onClick={click("buy")}
-        aria-label={`Buy ${symbol}`}
+        disabled={!priced}
+        title={priced ? undefined : "No live price"}
+        aria-label={priced ? `Buy ${symbol}` : `Buy ${symbol} (no live price)`}
         aria-keyshortcuts="B"
-        className="h-8 cursor-pointer border border-up/40 bg-transparent px-3 font-mono text-xs text-up hover:bg-up/10"
+        className="h-8 cursor-pointer border border-up/40 bg-transparent px-3 font-mono text-xs text-up hover:bg-up/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
       >
         Buy
       </button>

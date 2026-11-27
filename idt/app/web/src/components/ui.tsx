@@ -1,6 +1,7 @@
 import { AlertTriangle, LoaderCircle, Star, X } from "lucide-react";
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Link, type LinkProps } from "react-router";
+import { isUpstreamDown } from "../api.ts";
 import { percent } from "../format.ts";
 
 type Variant = "primary" | "secondary";
@@ -287,5 +288,37 @@ export function Drawer({ title, onClose, children }: { title: string; onClose: (
         {children}
       </aside>
     </div>
+  );
+}
+
+/**
+ * A failed query: what went wrong and a Retry button, never a spinner that waits forever. `offline` replaces the
+ * raw message when the upstream is down (502/503), e.g. the engine's Snowflake store.
+ */
+export function ErrorState({
+  title,
+  error,
+  offline,
+  onRetry,
+  retrying = false,
+}: {
+  title: string;
+  error: Error;
+  offline?: string;
+  onRetry?: () => void;
+  retrying?: boolean;
+}) {
+  const down = isUpstreamDown(error);
+  return (
+    <Banner tone="error" title={title}>
+      <span className="flex flex-col items-start gap-2.5">
+        <span>{down && offline ? offline : error.message}</span>
+        {onRetry && (
+          <Button variant="secondary" className="h-8 px-3 text-xs" disabled={retrying} onClick={onRetry}>
+            {retrying ? "Retrying…" : "Retry"}
+          </Button>
+        )}
+      </span>
+    </Banner>
   );
 }

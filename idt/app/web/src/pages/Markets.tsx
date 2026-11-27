@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { BucketPanels, focusDomain, Legend, SurvivalChart, type CurveSeries } from "../components/charts.tsx";
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
-import { Banner, Card, Label, Spinner } from "../components/ui.tsx";
+import { Banner, Card, ErrorState, Label, Spinner } from "../components/ui.tsx";
 import {
   etDate,
   etDateLabel,
@@ -255,16 +255,14 @@ export function Markets() {
       </div>
 
       {ladders.error && (
-        <Banner tone="error" title="Couldn't load market ladders">
-          {ladders.error.message}
-        </Banner>
+        <ErrorState title="Couldn't load market ladders" error={ladders.error} onRetry={() => void ladders.refetch()} retrying={ladders.isFetching} />
       )}
       {failed && !ladders.error && (
         <Banner tone="error" title="Couldn't load a distribution">
           {failed.message}
         </Banner>
       )}
-      {(ladders.isPending || (entries.length > 0 && dists.length === 0 && !failed)) && <Spinner label="Fetching ladders from Polymarket and Kalshi" />}
+      {!ladders.error && (ladders.isPending || (entries.length > 0 && dists.length === 0 && !failed)) && <Spinner label="Fetching ladders from Polymarket and Kalshi" />}
       {ladders.data && days.size === 0 && <Banner title="No liquid ladders">No venue lists a usable {asset} price ladder right now.</Banner>}
 
       {dists.length > 0 && (

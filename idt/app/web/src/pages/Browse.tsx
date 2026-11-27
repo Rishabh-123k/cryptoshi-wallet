@@ -2,13 +2,14 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { TradeButtons, useHeld, useRowTradeKeys } from "../components/QuickTrade.tsx";
-import { useAssets, useStocks, useToggleWatch, useWatchlist } from "../api.ts";
+import { useQueries } from "@tanstack/react-query";
+import { api, qs, useAssets, useStocks, useToggleWatch, useWatchlist } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
 import { AssetTile, Badge, Banner, Button, Card, Mono, PriceChange, Spinner, WatchStar } from "../components/ui.tsx";
-import { chainName, issuerLabel, toRatio, usd } from "../format.ts";
+import { chainName, issuerLabel, livePriceOrNull, orderStockGroups, POPULAR_STOCKS, toRatio, usd } from "../format.ts";
 import { useDebounced, useLivePrices } from "../hooks.ts";
-import type { CatalogListing, Issuer, PriceMap, StockGroup, WatchItem } from "../types.ts";
+import type { CatalogListing, Issuer, PriceMap, StockGroup, StocksPage, WatchItem } from "../types.ts";
 
 type Tab = "crypto" | "stocks";
 type IssuerFilter = Issuer | "all";
@@ -48,7 +49,22 @@ function TradeRow({
 
 function livePrice(prices: PriceMap, symbol: string, fallback: { price?: string | null; change_24h?: string | null }) {
   const tick = prices[symbol.toUpperCase()];
-  return { price: tick?.price ?? fallback.price ?? null, change: toRatio(tick?.change_24h ?? fallback.change_24h ?? null) };
+  const price = livePriceOrNull(tick?.price) ?? livePriceOrNull(fallback.price);
+  return { price, change: price === null ? null : toRatio(tick?.change_24h ?? fallback.change_24h ?? null) };
+}
+
+// The curated names, fetched one search each (q is a prefix, so the exact underlying is picked from the results).
+function usePopularGroups(enabled: boolean, orderable: boolean): StockGroup[] {
+  const results = useQueries({
+    queries: POPULAR_STOCKS.map((ticker) => ({
+      queryKey: ["markets", "stocks", { q: ticker, orderable, page_size: 5 }],
+      queryFn: () => api<StocksPage>(`/api/markets/stocks${qs({ q: ticker, orderable: orderable ? true : undefined, page_size: 5 })}`),
+      enabled,
+      staleTime: 60_000,
+      refetchInterval: 120_000,
+    })),
+  });
+  return results.flatMap((r, i) => r.data?.data.filter((g) => g.underlying === POPULAR_STOCKS[i]) ?? []);
 }
 
 function useWatch() {
@@ -70,7 +86,7 @@ function ListingRow({ l, prices, watch }: { l: CatalogListing; prices: PriceMap;
   return (
     <TradeRow
       to={`/asset/${encodeURIComponent(l.symbol)}`}
-      target={l.orderable ? { symbol: l.symbol, assetId: l.id } : null}
+      target={l.orderable && p.price !== null ? { symbol: l.symbol, assetId: l.id } : null}
       canSell={held}
       className={`${ROW_GRID} rounded-xl px-2 py-2 text-text no-underline hover:bg-hover`}
     >
@@ -83,7 +99,7 @@ function ListingRow({ l, prices, watch }: { l: CatalogListing; prices: PriceMap;
       <Mono className="text-right text-sm">{usd(p.price)}</Mono>
       <PriceChange ratio={p.change} className="text-right text-sm" />
       <span className="flex justify-end">
-        <TradeButtons symbol={l.symbol} assetId={l.id} orderable={l.orderable} reason={l.unavailable_reason} held={held} />
+        <TradeButtons symbol={l.symbol} assetId={l.id} orderable={l.orderable} reason={l.unavailable_reason} held={held} priced={p.price !== null} />
       </span>
     </TradeRow>
   );
@@ -96,7 +112,7 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
   const heldOf = useHeld();
   const tradeable = g.listings.find((l) => l.orderable);
   const held = tradeable ? heldOf(tradeable) !== null : false;
-  const keys = useRowTradeKeys(tradeable ? { symbol: tradeable.symbol, assetId: tradeable.id } : null, held);
+  const keys = useRowTradeKeys(tradeable && p.price !== null ? { symbol: tradeable.symbol, assetId: tradeable.id } : null, held);
   return (
     <div className="border-b border-line py-1.5">
       <div
@@ -140,6 +156,7 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
             orderable={tradeable !== undefined}
             reason={g.listings[0]?.unavailable_reason}
             held={held}
+            priced={p.price !== null}
           />
         </span>
       </div>
@@ -179,7 +196,7 @@ function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: Price
           <TradeRow
             key={w.symbol}
             to={`/asset/${encodeURIComponent(w.symbol)}`}
-            target={{ symbol: w.symbol, assetId: w.asset_id ?? undefined }}
+            target={p.price !== null ? { symbol: w.symbol, assetId: w.asset_id ?? undefined } : null}
             canSell={held}
             className={`${ROW_GRID} border-b border-line px-2 py-3 text-text no-underline hover:bg-hover`}
           >
@@ -195,7 +212,7 @@ function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: Price
             <Mono className="text-right text-sm">{usd(p.price)}</Mono>
             <PriceChange ratio={p.change} className="text-right text-sm" />
             <span className="flex justify-end">
-              <TradeButtons symbol={w.symbol} assetId={w.asset_id ?? undefined} held={held} />
+              <TradeButtons symbol={w.symbol} assetId={w.asset_id ?? undefined} held={held} priced={p.price !== null} />
             </span>
           </TradeRow>
         );
@@ -207,7 +224,7 @@ function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: Price
 function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
   const [search, setSearch] = useState("");
   const [issuer, setIssuer] = useState<IssuerFilter>("all");
-  const [tradeableOnly, setTradeableOnly] = useState(false);
+  const [tradeableOnly, setTradeableOnly] = useState(true);
   const [watchOnly, setWatchOnly] = useState(false);
   const [page, setPage] = useState(1);
   const q = useDebounced(search.trim(), 300);
@@ -218,7 +235,11 @@ function StocksTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
     page,
     page_size: PAGE_SIZE,
   });
-  const groups = stocks.data?.data ?? [];
+  const defaultView = !q && issuer === "all" && page === 1 && !watchOnly;
+  const popular = usePopularGroups(defaultView, tradeableOnly);
+  const pageGroups = stocks.data?.data ?? [];
+  const popularSet = new Set(popular.map((g) => g.underlying));
+  const groups = orderStockGroups(defaultView ? [...popular, ...pageGroups.filter((g) => !popularSet.has(g.underlying))] : pageGroups);
   const watchItems = (watch.watchlist.data ?? []).filter((w) => w.asset_class !== "crypto");
   const visible = watchOnly ? watchItems.map((w) => w.symbol) : groups.map((g) => g.headline_symbol);
   const { prices } = useLivePrices(visible);
@@ -321,7 +342,7 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
             <TradeRow
               key={t.asset_id}
               to={`/asset/${encodeURIComponent(t.symbol)}`}
-              target={{ symbol: t.symbol, assetId: t.asset_id }}
+              target={p.price !== null ? { symbol: t.symbol, assetId: t.asset_id } : null}
               canSell={held}
               className={`${ROW_GRID} border-b border-line px-2 py-3 text-text no-underline hover:bg-hover`}
             >
@@ -337,7 +358,7 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
               <Mono className="text-right text-sm">{usd(p.price)}</Mono>
               <PriceChange ratio={p.change} className="text-right text-sm" />
               <span className="flex justify-end">
-                <TradeButtons symbol={t.symbol} assetId={t.asset_id} held={held} />
+                <TradeButtons symbol={t.symbol} assetId={t.asset_id} held={held} priced={p.price !== null} />
               </span>
             </TradeRow>
           );

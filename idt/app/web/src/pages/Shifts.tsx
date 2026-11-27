@@ -5,7 +5,7 @@ import { useSearchParams } from "react-router";
 import { focusDomain, Legend, ShiftTimeline, SurvivalChart, type CurveSeries } from "../components/charts.tsx";
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
-import { Banner, Card, Label, Spinner } from "../components/ui.tsx";
+import { Banner, Card, ErrorState, Label, Spinner } from "../components/ui.tsx";
 import { etDateLabel, etDate, etStamp, pct, price, useShift, useShifts, venueMeta, type IdtAsset, type ShiftDetail, type ShiftRow, type XPostView } from "../idt.ts";
 
 const WINDOWS = [
@@ -214,8 +214,16 @@ export function Shifts() {
         <Segmented label="Time window" value={hours} onChange={(h) => { setHours(h); setPicked(null); }} options={WINDOWS} />
       </div>
 
-      {rows.error && <Banner tone="error" title="Couldn't load shifts">{rows.error.message}</Banner>}
-      {rows.isPending && <Spinner label="Loading shift events from Snowflake" />}
+      {rows.error && (
+        <ErrorState
+          title="Couldn't load shifts"
+          error={rows.error}
+          offline="Shift history is stored in Snowflake, which is offline right now. Shifts will reappear once storage is back."
+          onRetry={() => void rows.refetch()}
+          retrying={rows.isFetching}
+        />
+      )}
+      {rows.isPending && !rows.error && <Spinner label="Loading shift events" />}
       {rows.data && list.length === 0 && (
         <Banner title="No shifts in this window">
           The snapshot job hasn't recorded a material move for {asset} in the last {WINDOWS.find((w) => w.value === hours)?.label}.

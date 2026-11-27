@@ -3,6 +3,22 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 19:16 — frontend-agent — fix(web): error states instead of endless spinners; curated stock ordering; no $0.00 prices; square chips
+- `idt/app/web/src/api.ts`, `main.tsx`: `shouldRetry` never retries a 4xx and retries a 502/503 upstream outage once (the old rule retried twice with backoff, which kept pages on a spinner). Adds `isUpstreamDown`.
+- `components/ui.tsx`: `ErrorState`, an error banner with a Retry button and an `offline` message for 502/503.
+- Every query now ends in an error state, never an endless spinner:
+  - `pages/Journal.tsx`: "Journal storage is offline (Snowflake unavailable). Trades still execute; …" plus Retry.
+  - `pages/Trade.tsx`: the evidence panel and banner explain that BTC/ETH can't be confirmed while the store is down, and other tokens trade normally. Open orders use `isLoading`, so a disabled query no longer spins forever, and gets an ErrorState.
+  - `Markets.tsx` (Distributions), `Shifts.tsx`, `Ask.tsx`, `Activity.tsx` (list and drawer), `AssetDetail.tsx` (candles, ladder, position card) and `Send.tsx` (address book) are fixed the same way.
+- `pages/Browse.tsx` (/markets → Stocks):
+  - "Tradeable only" is on by default.
+  - The default view puts the curated popular set first (AAPL, NVDA, TSLA, MSFT, AMZN, GOOGL, META, SPY, QQQ, COIN, MSTR, HOOD, NFLX, AMD, PLTR), fetched with one search each, then priced rows, then the rest.
+  - Missing or zero prices show "—", and Buy is disabled with the tooltip "No live price"; the B/S keys are off for those rows.
+- `format.ts`: `livePriceOrNull`, `POPULAR_STOCKS`, `orderStockGroups`. `components/QuickTrade.tsx`: `TradeButtons` gains `priced`. `AssetDetail.tsx` shows "—" for zero prices too.
+- `pages/Activity.tsx`: filter chips are square and match the Markets tabs (no rounded pills; the only `rounded-full` left in the app is on status dots).
+- `pages/Trade.tsx`: the subtitle is now "Buy and sell crypto and tokenised stocks. Market orders, settled on-chain."
+- Tests: new cases in `format.test.ts` (price null handling, ordering) and `live.test.ts` (retry policy). npm test 250/250 (19 files), typecheck clean. Re-screenshotted /markets, /journal, /trade and /activity with the scratchpad Playwright script (navigation only; nothing was confirmed or executed against the live server).
+
 ## 2026-11-26 19:08 — frontend-agent — feat(web): QuickTrade drawer with inline Buy/Sell next to every token
 - `idt/app/web/src/orderTicket.ts` (new): `useOrderTicket`, the plain buy/sell order flow pulled out of Trade.tsx so Trade and QuickTrade share it. It runs a debounced amount → live quote (re-prepared every 10s) → confirm token → execute → settlement polling. On a fill or a dry run it refreshes the portfolio, transactions, orders, journal and assets. The pure helpers are:
   - `orderExecuteBody`: confirm token only, or with evidence for BTC/ETH

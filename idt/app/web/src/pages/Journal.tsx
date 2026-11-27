@@ -2,7 +2,7 @@ import { AlignmentNote } from "../components/sentiment.tsx";
 import { ExternalLink } from "lucide-react";
 import { Link } from "react-router";
 import { Page } from "../components/AppShell.tsx";
-import { Badge, Banner, ButtonLink, Card, Label, Spinner } from "../components/ui.tsx";
+import { Badge, ButtonLink, Card, ErrorState, Label, Spinner } from "../components/ui.tsx";
 import { cents, contractLabel, usd, viewProb } from "../format.ts";
 import { etDate, etDateLabel, etStamp, pct, price, SOURCE_META, useJournal, venueMeta, type JournalEntry, type JournalView } from "../idt.ts";
 
@@ -170,8 +170,16 @@ export function Journal() {
   const journal = useJournal();
   return (
     <Page title="Journal" subtitle="Every trade with the evidence behind it, every YES/NO view with its outcome, and how each has held up since.">
-      {journal.error && <Banner tone="error" title="Couldn't load the journal">{journal.error.message}</Banner>}
-      {journal.isPending && <Spinner label="Loading trades from Snowflake" />}
+      {journal.error && (
+        <ErrorState
+          title="Couldn't load the journal"
+          error={journal.error}
+          offline="Journal storage is offline (Snowflake unavailable). Trades still execute; they'll appear here once storage is back."
+          onRetry={() => void journal.refetch()}
+          retrying={journal.isFetching}
+        />
+      )}
+      {journal.isPending && !journal.error && <Spinner label="Loading trades" />}
       {journal.data && journal.data.length === 0 && (
         <Card className="flex flex-col items-start gap-3 p-6">
           <span className="text-muted">No trades yet. Trades placed from the Trade page land here with their evidence.</span>

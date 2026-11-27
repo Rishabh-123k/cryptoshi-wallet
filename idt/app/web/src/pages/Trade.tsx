@@ -23,6 +23,7 @@ import {
   DetailRow,
   PriceChange,
   SettlementNotice,
+  ErrorState,
   Spinner,
   Stat,
 } from "../components/ui.tsx";
@@ -200,12 +201,14 @@ function EvidencePanel({
   selection,
   onChange,
   loading,
+  failed = false,
 }: {
   asset: IdtAsset;
   evidence?: Evidence;
   selection: Selection;
   onChange: (next: Selection) => void;
   loading: boolean;
+  failed?: boolean;
 }) {
   const ev = evidence?.event;
   const age = evidence?.age_seconds;
@@ -229,7 +232,8 @@ function EvidencePanel({
         </span>
       </div>
 
-      {loading && !evidence && <Spinner label="Loading evidence from Snowflake" />}
+      {loading && !evidence && !failed && <Spinner label="Loading evidence" />}
+      {failed && !evidence && <span className="text-sm text-muted">No evidence to show: the snapshot store is unreachable. See the error above.</span>}
 
       {evidence && (
         <div className="flex flex-col gap-2">
@@ -565,8 +569,8 @@ function OpenOrders() {
   return (
     <Card className="flex flex-col px-[26px] py-[22px]">
       <h2 className="m-0 mb-2 text-[17px] font-bold">Open orders</h2>
-      {orders.isPending && <Spinner />}
-      {orders.error && <Banner tone="error">{orders.error.message}</Banner>}
+      {orders.isLoading && <Spinner />}
+      {orders.error && <ErrorState title="Couldn't load open orders" error={orders.error} onRetry={() => void orders.refetch()} retrying={orders.isFetching} />}
       {rows.map((o) => (
         <OpenOrderRow key={o.order_id} order={o} />
       ))}
@@ -640,7 +644,7 @@ export function Trade() {
   };
 
   return (
-    <Page title="Trade" subtitle="Every order sits next to the evidence behind it, and lands in your journal with that evidence.">
+    <Page title="Trade" subtitle="Buy and sell crypto and tokenised stocks. Market orders, settled on-chain.">
       {guard.data && (
         <Banner title={guard.data.dry_run ? "Dry run: orders are journaled but never signed or sent" : "Live trading on mainnet"}>
           Orders are capped at {usd(guard.data.max_order_usd)} each and {usd(guard.data.max_total_usd)} in total across live trades. A
@@ -653,7 +657,15 @@ export function Trade() {
           {stockError.message}
         </Banner>
       )}
-      {evidence.error && <Banner tone="error" title="Evidence unavailable">{evidence.error.message}</Banner>}
+      {evidence.error && evidenceAsset && (
+        <ErrorState
+          title="Evidence unavailable"
+          error={evidence.error}
+          offline={`Evidence storage is offline (Snowflake unavailable). ${evidenceAsset} trades must cite a stored snapshot, so they can't be confirmed until it's back. Other tokens and stocks trade normally.`}
+          onRetry={() => void evidence.refetch()}
+          retrying={evidence.isFetching}
+        />
+      )}
       {!token ? (
         <Spinner />
       ) : (
@@ -691,7 +703,7 @@ export function Trade() {
             needsEvidence={evidenceAsset !== undefined}
           />
           {evidenceAsset ? (
-            <EvidencePanel asset={evidenceAsset} evidence={ev} selection={effective} onChange={setSelection} loading={evidence.isPending} />
+            <EvidencePanel asset={evidenceAsset} evidence={ev} selection={effective} onChange={setSelection} loading={evidence.isPending} failed={evidence.isError} />
           ) : (
             <Banner title={stock ? "Tokenised stock" : "No ladder evidence for this token"}>
               {stock

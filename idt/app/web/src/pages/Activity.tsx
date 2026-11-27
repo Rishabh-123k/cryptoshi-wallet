@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useAssets, useTransaction, useTransactionPages } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
-import { Banner, Button, Card, DetailRow, Drawer, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
+import { Banner, Button, Card, DetailRow, Drawer, ErrorState, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
 import { chainName, describeTransaction, failureMessage, isDeposit, relativeTime, shortAddress, tokenAmount, usd } from "../format.ts";
 import type { AssetRow, TransactionDetail } from "../types.ts";
 
@@ -69,7 +69,7 @@ function TransactionDrawer({ id, preview, assets, onClose }: { id: string; previ
   return (
     <Drawer title={view?.title ?? "Transaction"} onClose={onClose}>
       {detail.error && <Banner tone="error">{detail.error.message}</Banner>}
-      {!tx && <Spinner />}
+      {!tx && !detail.error && <Spinner />}
       {tx && view && (
         <>
           <div className="flex items-center gap-3">
@@ -114,8 +114,8 @@ export function Activity() {
               type="button"
               aria-pressed={active}
               onClick={() => setFilter(f.value)}
-              className={`h-[38px] cursor-pointer rounded-full border px-[18px] text-sm font-bold ${
-                active ? "border-accent bg-accent text-ink" : "border-edge bg-transparent text-muted hover:text-text"
+              className={`flex h-9 cursor-pointer items-center border px-3 font-mono text-[13px] ${
+                active ? "border-text bg-text text-ink" : "border-edge bg-ink text-muted hover:border-muted hover:text-text"
               }`}
             >
               {f.label}
@@ -124,7 +124,7 @@ export function Activity() {
         })}
       </div>
 
-      {pages.error && <Banner tone="error">{pages.error.message}</Banner>}
+      {pages.error && <ErrorState title="Couldn't load activity" error={pages.error} onRetry={() => void pages.refetch()} retrying={pages.isFetching} />}
 
       <Card className="flex-1 px-[26px] pt-2 pb-3">
         <div className={`${ROW_GRID} border-b border-edge py-3.5 text-xs tracking-[0.08em] text-muted`}>

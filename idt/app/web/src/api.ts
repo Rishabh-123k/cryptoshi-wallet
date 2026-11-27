@@ -50,6 +50,17 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST" | "PA
   return data as T;
 }
 
+/** 502/503: an upstream (the engine's Snowflake store, True Markets) is down, not a bad request. */
+export function isUpstreamDown(err: unknown): boolean {
+  return err instanceof ApiError && (err.status === 502 || err.status === 503);
+}
+
+/** Query retry policy: never retry a 4xx, retry an upstream outage once, anything else twice. */
+export function shouldRetry(failures: number, err: unknown): boolean {
+  if (err instanceof ApiError && err.status < 500) return false;
+  return failures < (isUpstreamDown(err) ? 1 : 2);
+}
+
 // Conductor and Tensho both mark a quote that can no longer be signed with code quote_stale.
 export function isPriceMoved(err: unknown): boolean {
   return err instanceof ApiError && err.code === "quote_stale";
