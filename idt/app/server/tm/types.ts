@@ -26,6 +26,41 @@ export interface AssetItem {
   tradeable: boolean;
   stable: boolean;
   venue: string;
+  // Present on current servers; absent on fixtures from before stocks were listed.
+  economic_asset_id?: string;
+  status?: string;
+  type?: string;
+  asset_class?: AssetClass;
+  issuer?: Issuer;
+  order_types?: string[];
+  cefi_instrument?: string;
+}
+
+export type AssetClass = "crypto" | "stock";
+export type Issuer = "coinbase" | "robinhood" | "ondo" | "xstocks";
+
+export interface Country {
+  code: string;
+  name: string;
+}
+
+// Each rule selects assets by exactly one of venue, product_type or asset_class.
+export interface AssetRestriction {
+  venue?: string;
+  product_type?: string;
+  asset_class?: AssetClass;
+  countries: Country[];
+}
+
+export interface AssetRestrictions {
+  data: AssetRestriction[];
+}
+
+// The caller's country as True Markets resolved it ("XX" when unresolved), with what it may trade.
+export interface AssetAvailability {
+  country: string;
+  allowed_product_types: string[];
+  allowed_asset_classes: AssetClass[];
 }
 
 export interface PricePoint {
@@ -40,6 +75,53 @@ export interface PriceHistoryResponse {
   resolution: string;
   points: PricePoint[];
 }
+
+export interface BatchPriceHistoryResult {
+  asset_id?: string;
+  symbol: string;
+  points?: PricePoint[];
+  error?: string;
+}
+
+export interface BatchPriceHistoryResponse {
+  window: string;
+  resolution: string;
+  results: BatchPriceHistoryResult[];
+}
+
+export interface CandleBucket {
+  t: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume?: string;
+}
+
+export interface CandleHistoryResponse {
+  asset_id?: string;
+  symbol: string;
+  window: string;
+  resolution: string;
+  candles: CandleBucket[];
+}
+
+export interface IntervalCandle {
+  interval: string;
+  openPrice: string;
+  closePrice: string;
+  highPrice: string;
+  lowPrice: string;
+}
+
+export interface PriceResponse {
+  asset_id?: string;
+  symbol: string;
+  candles: IntervalCandle[];
+}
+
+// Either economic asset ids (preferred: symbols collide across issuers and venues) or symbols.
+export type MarketDataSelector = { assetIds: string[] } | { symbols: string[] };
 
 export interface BalanceItem {
   asset_id?: string;
@@ -99,7 +181,8 @@ export interface QuoteDetails {
 
 export interface CreateOrderRequest {
   asset_id: string;
-  chain: string;
+  // Omitted for a CeFi listing.
+  chain?: string;
   side: OrderSide;
   qty: string;
   qty_unit: QtyUnit;
@@ -114,6 +197,31 @@ export interface CreateOrderResponse {
 
 export interface ExecuteOrderResponse {
   status: string;
+}
+
+// A CeFi cancel answers 202 with no body (undefined here); a resting DeFi order returns payloads to sign.
+export interface CancelOrderResponse {
+  payloads?: UnsignedPayload[];
+}
+
+export interface ListOrdersQuery {
+  status?: string[];
+  venue?: string;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface ListTransactionsQuery {
+  cursor?: string;
+  limit?: number;
+  type?: ("order" | "transfer" | "ramp")[];
+  id?: string;
+}
+
+export interface ListTransfersQuery {
+  status?: string;
+  cursor?: string;
+  limit?: number;
 }
 
 export interface OrderDetail {
@@ -148,6 +256,8 @@ export interface CreateTransferRequest {
 export interface TransferDetail {
   id: string;
   status: string;
+  // "in" is a deposit another wallet sent; "out" is a send from this wallet.
+  direction?: "in" | "out";
   venue: string;
   asset_id: string;
   asset_symbol: string;
@@ -170,7 +280,7 @@ export interface TransactionDetail {
   id: string;
   type: "order" | "transfer" | "ramp";
   asset_flow: "in" | "out";
-  status: "pending" | "completed" | "failed" | "canceled";
+  status: "pending" | "active" | "completed" | "failed" | "canceled";
   created_at: string;
   completed_at: string | null;
   qty: string | null;

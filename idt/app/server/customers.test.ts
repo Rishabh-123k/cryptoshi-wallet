@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +59,39 @@ describe("customers", () => {
 
     expect(reloaded?.user_id).toBe("user-1");
     expect(reloaded?.wallets).toEqual(wallets);
+  });
+
+  it("persists the watchlist and address book across a reload, atomically", async () => {
+    const store = await loadStore();
+    const created = store.createCustomer("maya@example.com", "password123");
+    store.addWatch(created.id, "aaplx");
+    store.addWatch(created.id, "SOL");
+    store.addWatch(created.id, "AAPLX");
+    store.removeWatch(created.id, "SOL");
+    const contact = store.addContact(created.id, { label: "Cold", address: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", chain_family: "solana" });
+    store.updateContact(created.id, contact.id, { label: "Ledger" });
+
+    vi.resetModules();
+    const reloaded = await loadStore();
+    const customer = reloaded.findById(created.id)!;
+
+    expect(reloaded.watchlist(customer).map((w) => w.symbol)).toEqual(["AAPLX"]);
+    expect(reloaded.addressBook(customer)).toEqual([expect.objectContaining({ id: contact.id, label: "Ledger" })]);
+    expect(reloaded.allWatchedSymbols()).toEqual(["AAPLX"]);
+    expect(existsSync(`${dataFile}.tmp`)).toBe(false);
+    expect(() => reloaded.addContact(created.id, { label: "x", address: contact.address, chain_family: "solana" })).toThrow(
+      reloaded.DuplicateContact,
+    );
+    expect(reloaded.removeContact(created.id, contact.id)).toBe(true);
+    expect(reloaded.removeContact(created.id, contact.id)).toBe(false);
+  });
+
+  it("caps the watchlist", async () => {
+    const store = await loadStore();
+    const created = store.createCustomer("maya@example.com", "password123");
+    for (let i = 0; i < store.MAX_WATCHLIST; i++) store.addWatch(created.id, `T${i}`);
+
+    expect(() => store.addWatch(created.id, "ONE-MORE")).toThrow(store.LimitReached);
   });
 
   it("never writes the plaintext password", async () => {

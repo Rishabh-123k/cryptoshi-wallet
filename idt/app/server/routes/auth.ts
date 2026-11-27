@@ -13,6 +13,9 @@ const signupBody = z.object({ email: z.email(), password: z.string().min(8) });
 const loginBody = z.object({ email: z.string().min(1), password: z.string().min(1) });
 const forgotBody = z.object({ email: z.string().min(1).max(320) });
 const resetBody = z.object({ token: z.string().min(16).max(128), password: z.string().min(8) });
+const changeBody = z
+  .object({ current_password: z.string().min(1), new_password: z.string().min(8).max(256) })
+  .refine((b) => b.current_password !== b.new_password, { message: "must differ from the current password", path: ["new_password"] });
 
 // Same answer whether or not the account exists, so this can't be used to discover emails.
 const FORGOT_REPLY = {
@@ -75,6 +78,17 @@ export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
       const id = resets.consume(token);
       if (!id || !findById(id)) throw new ApiError(400, "invalid_argument", "this reset link is invalid or has expired", { code: "reset_invalid" });
       const customer = setPassword(id, password);
+      await setSession(c, customer);
+      return c.json(profile(customer));
+    })
+    // Changing the password bumps session_version like a reset does: this browser gets a fresh cookie and
+    // every other signed-in session is revoked.
+    .post("/password/change", requireCustomer, async (c) => {
+      const { current_password, new_password } = await parseJson(c, changeBody);
+      if (!verifyPassword(c.var.customer, current_password)) {
+        throw new ApiError(401, "unauthenticated", "current password is incorrect", { code: "wrong_password" });
+      }
+      const customer = setPassword(c.var.customer.id, new_password);
       await setSession(c, customer);
       return c.json(profile(customer));
     })

@@ -90,7 +90,8 @@ def ensure_schema() -> None:
             cur.execute(stmt)
         cur.execute("ALTER TABLE SNAPSHOTS ADD COLUMN IF NOT EXISTS source STRING")
         cur.execute("ALTER TABLE POSTS ADD COLUMN IF NOT EXISTS sentiment_json VARIANT")
-        for col in ("customer_id STRING", "evidence_json VARIANT", "updated_at TIMESTAMP_TZ", "error STRING"):
+        for col in ("customer_id STRING", "evidence_json VARIANT", "updated_at TIMESTAMP_TZ", "error STRING",
+                    "symbol STRING", "asset_class STRING", "view_json VARIANT", "view_outcome_json VARIANT"):
             cur.execute(f"ALTER TABLE TRADES ADD COLUMN IF NOT EXISTS {col}")
 
 
@@ -282,12 +283,14 @@ def insert_trade(t: dict) -> None:
     with cursor() as cur:
         cur.execute(
             """INSERT INTO TRADES (trade_id, created_at, updated_at, customer_id, asset, side, usd_amount, quote_json,
-                   order_id, status, dry_run, rationale, snapshot_id, event_id, cited_post_ids, evidence_json)
+                   order_id, status, dry_run, rationale, snapshot_id, event_id, cited_post_ids, evidence_json,
+                   symbol, asset_class, view_json)
                SELECT %s, CURRENT_TIMESTAMP(), CURRENT_TIMESTAMP(), %s, %s, %s, %s, PARSE_JSON(%s), %s, %s, %s, %s,
-                   %s, %s, PARSE_JSON(%s), PARSE_JSON(%s)""",
+                   %s, %s, PARSE_JSON(%s), PARSE_JSON(%s), %s, %s, PARSE_JSON(%s)""",
             (t["trade_id"], t["customer_id"], t["asset"], t["side"], t["usd_amount"], json.dumps(t.get("quote")),
-             t.get("order_id"), t["status"], t["dry_run"], t.get("rationale"), t["snapshot_id"], t.get("event_id"),
-             json.dumps(t.get("cited_post_ids", [])), json.dumps(t.get("evidence"))),
+             t.get("order_id"), t["status"], t["dry_run"], t.get("rationale"), t.get("snapshot_id"), t.get("event_id"),
+             json.dumps(t.get("cited_post_ids", [])), json.dumps(t.get("evidence")),
+             t.get("symbol"), t.get("asset_class"), json.dumps(t.get("view"))),
         )
 
 
@@ -298,6 +301,13 @@ def update_trade(trade_id: str, status: str, order_id: str | None = None, error:
                    updated_at = CURRENT_TIMESTAMP() WHERE trade_id = %s""",
             (status, order_id, error, trade_id),
         )
+
+
+def set_view_outcome(trade_id: str, outcome: dict) -> None:
+    """Stores a final (won/lost) view outcome so it isn't recomputed from price history on every read."""
+    with cursor() as cur:
+        cur.execute("UPDATE TRADES SET view_outcome_json = PARSE_JSON(%s) WHERE trade_id = %s",
+                    (json.dumps(outcome), trade_id))
 
 
 def live_trades_total_usd() -> float:
@@ -322,11 +332,12 @@ def journal(customer_id: str, limit: int = 100) -> list[dict]:
                QUALIFY ROW_NUMBER() OVER (PARTITION BY asset, venue, resolution_date ORDER BY taken_at DESC) = 1)
            SELECT t.trade_id, t.created_at, t.updated_at, t.asset, t.side, t.usd_amount, t.quote_json, t.order_id,
                   t.status, t.dry_run, t.rationale, t.snapshot_id, t.event_id, t.cited_post_ids, t.evidence_json, t.error,
+                  t.symbol, t.asset_class, t.view_json, t.view_outcome_json,
                   s.venue, s.resolution_date, s.taken_at AS snapshot_taken_at,
                   s.stats_json:p_above_spot AS trade_p,
                   l.snapshot_id AS latest_snapshot_id, l.taken_at AS latest_taken_at, l.curve_json AS latest_curve
            FROM TRADES t
-           JOIN SNAPSHOTS s ON s.snapshot_id = t.snapshot_id
+           LEFT JOIN SNAPSHOTS s ON s.snapshot_id = t.snapshot_id
            LEFT JOIN latest l ON l.asset = s.asset AND l.venue = s.venue AND l.resolution_date = s.resolution_date
                 AND l.taken_at > s.taken_at
            WHERE t.customer_id = %s

@@ -3,14 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Hono } from "hono";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AssetCatalog } from "../assets.ts";
+import { underlyingOf, type AssetCatalog, type CatalogEntry } from "../assets.ts";
 import type { PriceBook, PriceQuote } from "../prices.ts";
 import { TMError } from "../tm/errors.ts";
 import type { IdtClient } from "../idt.ts";
 import type * as gatewayModule from "../tm/gateway.ts";
 import { signerPublicKeyCompressedHex } from "../tm/stamp.ts";
 import { assetItem, verifiesStamp } from "../testing.ts";
-import type { CreateOrderResponse, OrganizationUser, TransactionDetail, TransferDetail } from "../tm/types.ts";
+import type { AssetItem, CreateOrderResponse, OrganizationUser, TransactionDetail, TransferDetail } from "../tm/types.ts";
 
 type Gateway = typeof gatewayModule;
 type OrderDetail = Awaited<ReturnType<Gateway["getOrder"]>>;
@@ -27,21 +27,72 @@ const BASE_USDC = assetItem("USDC", "base");
 const ORDER = { asset_id: PENGU.id, side: "buy", amount: "1.20" };
 const TRANSFER = { asset_id: SOL.id, qty: "0.01", to: SOLANA_ADDRESS };
 const ALL = [SOL, PENGU, AERO, USDC, BASE_USDC];
+const AAPLX: AssetItem = { ...assetItem("AAPLX"), asset_class: "stock", issuer: "xstocks", economic_asset_id: "econ-aaplx", order_types: ["market"] };
+const AAPLON: AssetItem = { ...assetItem("AAPLON"), asset_class: "stock", issuer: "ondo", economic_asset_id: "econ-aaplon", order_types: ["market"] };
+const AAPLC_CEFI: AssetItem = {
+  ...assetItem("AAPLC"),
+  id: "AAPLC-cefi",
+  chain: null,
+  venue: "cefi",
+  asset_class: "stock",
+  issuer: "coinbase",
+  economic_asset_id: "econ-aaplc",
+  order_types: ["market", "limit"],
+};
+const STOCKS = [AAPLX, AAPLON, AAPLC_CEFI];
+const TRADEABLE = [SOL, PENGU, AERO];
+const isCash = (asset: AssetItem) => asset === USDC || asset === BASE_USDC;
+
+function entryOf(asset: AssetItem): CatalogEntry {
+  const stock = asset.asset_class === "stock";
+  const reason = isCash(asset)
+    ? "USDC is the cash the wallet trades with"
+    : stock
+      ? asset.venue === "cefi"
+        ? "CeFi listings trade from a CeFi balance"
+        : null
+      : TRADEABLE.includes(asset)
+        ? null
+        : "not in TM_TOKENS";
+  return {
+    id: asset.id,
+    symbol: asset.symbol,
+    name: asset.name,
+    issuer: asset.issuer ?? null,
+    chain: asset.chain,
+    venue: asset.venue,
+    asset_class: stock ? "stock" : "crypto",
+    order_types: asset.order_types ?? ["market"],
+    underlying: underlyingOf(asset.symbol, asset.issuer, stock ? "stock" : "crypto"),
+    economic_asset_id: asset.economic_asset_id ?? null,
+    icon: null,
+    decimals: asset.decimals,
+    orderable: reason === null,
+    unavailable_reason: reason,
+  };
+}
 
 const catalog: AssetCatalog = {
-  byId: (id) => ALL.find((a) => a.id === id),
-  symbolOf: (address) => ALL.find((a) => a.address === address)?.symbol ?? address,
-  tradeable: () => [SOL, PENGU, AERO],
-  isCash: (asset) => asset === USDC || asset === BASE_USDC,
+  byId: (id) => [...ALL, ...STOCKS].find((a) => a.id === id),
+  symbolOf: (address) => [...ALL, ...STOCKS].find((a) => a.address === address)?.symbol ?? address,
+  tradeable: () => TRADEABLE,
+  isCash,
   all: () => ALL,
+  stocks: () => STOCKS,
+  entry: entryOf,
+  listings: (underlying) => [...TRADEABLE, ...STOCKS].map(entryOf).filter((e) => e.underlying === underlying.toUpperCase()),
+  bySymbol: (symbol) => [...TRADEABLE, ...STOCKS].filter((a) => a.symbol === symbol.toUpperCase()).map(entryOf),
 };
 
-const priceBook: PriceBook = {
-  get: (symbol): PriceQuote =>
-    symbol === "SOL"
-      ? { price: "150.25", change_24h: "0.0310", as_of: "2026-09-24T10:00:00Z" }
-      : { price: null, change_24h: null, as_of: null },
+const PRICED: Record<string, PriceQuote> = {
+  SOL: { price: "150.25", change_24h: "0.0310", as_of: "2026-09-24T10:00:00Z" },
+  AAPLX: { price: "250", change_24h: "0.0100", as_of: "2026-09-24T10:00:00Z" },
 };
+
+const priceBook = {
+  get: (symbol: string): PriceQuote => PRICED[symbol.toUpperCase()] ?? { price: null, change_24h: null, as_of: null },
+  want: vi.fn<PriceBook["want"]>(async () => undefined),
+} satisfies PriceBook;
 
 function organizationUser(externalRefId: string): OrganizationUser {
   return {
@@ -115,6 +166,21 @@ function fakeGateway() {
     })),
     getTransfer: vi.fn<Gateway["getTransfer"]>(),
     listTransactions: vi.fn<Gateway["listTransactions"]>(),
+    restrictions: vi.fn<Gateway["restrictions"]>(),
+    availability: vi.fn<Gateway["availability"]>(async () => ({
+      country: "DE",
+      allowed_product_types: ["spot"],
+      allowed_asset_classes: ["crypto", "stock"],
+    })),
+    prices: vi.fn<Gateway["prices"]>(async (symbol) => ({ symbol, candles: [] })),
+    priceHistoryBatch: vi.fn<Gateway["priceHistoryBatch"]>(async () => ({ window: "7d", resolution: "4h", results: [] })),
+    candles: vi.fn<Gateway["candles"]>(async () => ({ symbol: "AAPLX", window: "30d", resolution: "1d", candles: [] })),
+    streamBbo: vi.fn<Gateway["streamBbo"]>(),
+    unifiedBalances: vi.fn<Gateway["unifiedBalances"]>(),
+    listOrders: vi.fn<Gateway["listOrders"]>(),
+    cancelOrder: vi.fn<Gateway["cancelOrder"]>(),
+    executeCancel: vi.fn<Gateway["executeCancel"]>(async () => ({ status: "cancel_pending" })),
+    listTransfers: vi.fn<Gateway["listTransfers"]>(),
   } satisfies Gateway;
 }
 
@@ -130,7 +196,8 @@ beforeAll(async () => {
 
 function fakeIdt() {
   return {
-    assetFor: vi.fn<IdtClient["assetFor"]>(() => "BTC"),
+    // PENGU stands in for an evidence-backed token here; stocks have no stored ladder evidence.
+    assetFor: vi.fn<IdtClient["assetFor"]>((symbol) => (symbol.toUpperCase().startsWith("AAPL") ? undefined : "BTC")),
     evidenceVersion: vi.fn<IdtClient["evidenceVersion"]>(async () => "v1"),
     recordTrade: vi.fn<IdtClient["recordTrade"]>(async () => undefined),
     updateTrade: vi.fn<IdtClient["updateTrade"]>(async () => undefined),
@@ -437,7 +504,7 @@ describe("order routes", () => {
     const execute = await post("/api/orders/order-issue/execute", {}, cookie);
 
     expect(res.status).toBe(422);
-    expect(await res.json()).toEqual({ type: "failed_precondition", message: "insufficient balance" });
+    expect(await res.json()).toEqual({ type: "failed_precondition", code: "unfunded", message: "insufficient balance" });
     expect(execute.status).toBe(409);
   });
 
@@ -550,7 +617,7 @@ describe("order routes", () => {
     expect(gateway.executeOrder).not.toHaveBeenCalled();
   });
 
-  it("relays a True Markets error with its status and bytes unchanged", async () => {
+  it("maps a stale quote at execute to a clear quote_stale error and journals the failure", async () => {
     const raw = '{"type":"failed_precondition","code":"quote_stale","message":"quote expired before it landed","request_id":"req-1"}';
     gateway.executeOrder.mockRejectedValueOnce(new TMError(422, JSON.parse(raw), raw));
     const prepared = await prepareOrder(cookie);
@@ -558,8 +625,23 @@ describe("order routes", () => {
     const res = await post("/api/orders/order-1/execute", confirmed(prepared), cookie);
 
     expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({
+      type: "failed_precondition",
+      code: "quote_stale",
+      message: "The price moved before the order landed. Review the quote again.",
+    });
+    expect(idt.updateTrade.mock.calls[0]![1]).toMatchObject({ status: "failed", error: "quote expired before it landed" });
+  });
+
+  it("relays an unmapped True Markets error with its status and bytes unchanged", async () => {
+    const raw = '{"type":"internal","message":"venue hiccup","request_id":"req-9"}';
+    gateway.executeOrder.mockRejectedValueOnce(new TMError(500, JSON.parse(raw), raw));
+    const prepared = await prepareOrder(cookie);
+
+    const res = await post("/api/orders/order-1/execute", confirmed(prepared), cookie);
+
+    expect(res.status).toBe(500);
     expect(await res.text()).toBe(raw);
-    expect(idt.updateTrade.mock.calls[0]![1]).toMatchObject({ status: "failed" });
   });
 
   it("rejects an amount that is not a positive decimal", async () => {
@@ -733,14 +815,17 @@ describe("trade guard", () => {
     expect(idt.cefiQuote).not.toHaveBeenCalled();
   });
 
-  it("refuses tokens with no implied distribution before quoting", async () => {
+  it("quotes an allowlisted token that has no implied distribution, with no evidence required", async () => {
     await withGuard({});
     idt.assetFor.mockReturnValue(undefined);
 
-    const res = await post("/api/orders", ORDER, cookie);
+    const prepared = await prepareOrder(cookie);
+    const res = await post("/api/orders/order-1/execute", { confirm_token: prepared.confirm.token }, cookie);
 
-    expect(res.status).toBe(400);
-    expect(gateway.createOrder).not.toHaveBeenCalled();
+    expect(prepared.confirm).toMatchObject({ evidence_asset: null, evidence_required: false });
+    expect(res.status).toBe(200);
+    expect(idt.evidenceVersion).not.toHaveBeenCalled();
+    expect(idt.recordTrade.mock.calls[0]![0]).toMatchObject({ asset: "PENGU", symbol: "PENGU", version: null, snapshot_id: null });
   });
 
   it("issues a confirmation bound to the current evidence version", async () => {
@@ -902,5 +987,450 @@ describe("password reset", () => {
 
     expect((await post("/api/password/reset", { token: tokenOf(resetLinks[0]!.link), password: "short" })).status).toBe(400);
     expect((await post("/api/password/reset", { token: "x".repeat(43), password: "brand-new-pass" })).status).toBe(400);
+  });
+});
+
+const FUTURE = new Date(Date.now() + 7 * 86_400_000).toISOString();
+const YES_VIEW = { underlying: "AAPL", strike: 260, side: "yes", prob: 0.42, resolves_at: FUTURE, source: "model" };
+
+function holding(symbol: string, available: string) {
+  return { ...assetItem(symbol), asset_id: `${symbol}-solana`, total: available, available, held: "0" } as unknown as Awaited<
+    ReturnType<Gateway["balances"]>
+  >["data"][number];
+}
+
+describe("stock orders: allowlist, restrictions and error mapping", () => {
+  let cookie: string;
+
+  async function withGuard(guard: Partial<typeof OPEN_GUARD> = {}) {
+    freshApp({ ...OPEN_GUARD, ...guard });
+    ({ cookie } = await signUp());
+  }
+
+  it("quotes an on-chain stock listing on its chain", async () => {
+    await withGuard();
+
+    const res = await post("/api/orders", { asset_id: AAPLX.id, side: "buy", amount: "5" }, cookie);
+
+    expect(res.status).toBe(200);
+    expect(gateway.createOrder.mock.calls[0]![1]).toMatchObject({ asset_id: AAPLX.id, chain: "solana", qty_unit: "quote" });
+    expect(gateway.availability).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a listing outside the allowlist with its reason, before quoting", async () => {
+    await withGuard();
+
+    const res = await post("/api/orders", { asset_id: AAPLC_CEFI.id, side: "buy", amount: "5" }, cookie);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "not_tradeable", message: expect.stringContaining("CeFi") });
+    expect(gateway.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown asset id", async () => {
+    await withGuard();
+
+    const res = await post("/api/orders", { asset_id: "nope", side: "buy", amount: "5" }, cookie);
+
+    expect(await res.json()).toMatchObject({ code: "not_tradeable" });
+  });
+
+  it("refuses a stock from a restricted country without creating an order", async () => {
+    await withGuard();
+    gateway.availability.mockResolvedValue({ country: "US", allowed_product_types: ["spot"], allowed_asset_classes: ["crypto"] });
+
+    const res = await post("/api/orders", { asset_id: AAPLX.id, side: "buy", amount: "5" }, cookie);
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "country_restricted", message: expect.stringContaining("US") });
+    expect(gateway.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("never checks restrictions for crypto", async () => {
+    await withGuard();
+
+    await prepareOrder(cookie);
+
+    expect(gateway.availability).not.toHaveBeenCalled();
+  });
+
+  it("in DRY_RUN, simulates a restricted stock order from the market-data price", async () => {
+    await withGuard({ dryRun: true, maxOrderUsd: 10 });
+    gateway.availability.mockResolvedValue({ country: "US", allowed_product_types: ["spot"], allowed_asset_classes: ["crypto"] });
+
+    const res = await post("/api/orders", { asset_id: AAPLX.id, side: "buy", amount: "5" }, cookie);
+    const body = (await res.json()) as Prepared & { simulated: { code: string }; quote: { qty_out: string } };
+
+    expect(res.status).toBe(200);
+    expect(body.simulated).toMatchObject({ code: "country_restricted" });
+    expect(body.quote.qty_out).toBe((5 / 250).toFixed(8));
+    expect(idt.cefiQuote).not.toHaveBeenCalled();
+    const execute = await post(`/api/orders/${body.order_id}/execute`, { confirm_token: body.confirm.token }, cookie);
+    expect(await execute.json()).toMatchObject({ status: "dry_run" });
+    expect(idt.recordTrade.mock.calls[0]![0]).toMatchObject({ asset: "AAPL", symbol: "AAPLX", asset_class: "stock", dry_run: true });
+  });
+
+  it.each([
+    ["403 country_restricted", new TMError(403, { type: "permission_denied", code: "country_restricted", message: "restricted" }), 403, "country_restricted"],
+    ["503 from the quote", new TMError(503, { type: "unavailable", message: "no route" }), 503, "market_unavailable"],
+    ["404 from the quote", new TMError(404, { type: "not_found", message: "no liquidity" }), 503, "market_unavailable"],
+    ["400 from the quote", new TMError(400, { type: "invalid_argument", message: "qty below minimum 1.00" }), 400, "quote_rejected"],
+    ["429", new TMError(429, { type: "resource_exhausted", message: "slow down" }), 429, "rate_limited"],
+  ])("maps a %s at prepare to a clear code", async (_, error, status, code) => {
+    await withGuard();
+    gateway.createOrder.mockRejectedValueOnce(error);
+
+    const res = await post("/api/orders", { asset_id: AAPLX.id, side: "buy", amount: "5" }, cookie);
+
+    expect(res.status).toBe(status);
+    expect(await res.json()).toMatchObject({ code });
+  });
+
+  it("reads a 201 with an empty order_id as unfunded", async () => {
+    await withGuard();
+    gateway.createOrder.mockResolvedValueOnce({ order_id: "", status: "initialized" });
+
+    const res = await post("/api/orders", ORDER, cookie);
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "unfunded" });
+  });
+});
+
+describe("view trades", () => {
+  let cookie: string;
+
+  beforeEach(async () => {
+    freshApp({ ...OPEN_GUARD, dryRun: true, maxOrderUsd: 10 });
+    ({ cookie } = await signUp());
+  });
+
+  it("maps YES to a buy sized by the USD stake and journals the view", async () => {
+    const res = await post("/api/orders", { asset_id: AAPLX.id, amount: "5", view: YES_VIEW }, cookie);
+    const body = (await res.json()) as Prepared & { side: string; view: unknown };
+
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ side: "buy", amount: "5", view: YES_VIEW });
+    expect(gateway.createOrder.mock.calls[0]![1]).toMatchObject({ side: "buy", qty: "5", qty_unit: "quote" });
+
+    await post(`/api/orders/${body.order_id}/execute`, { confirm_token: body.confirm.token }, cookie);
+    expect(idt.recordTrade.mock.calls[0]![0]).toMatchObject({ view: YES_VIEW, side: "buy", asset: "AAPL" });
+  });
+
+  it("refuses NO when the token isn't held, without quoting", async () => {
+    gateway.balances.mockResolvedValueOnce({ data: [] });
+
+    const res = await post("/api/orders", { asset_id: AAPLX.id, amount: "5", view: { ...YES_VIEW, side: "no" } }, cookie);
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "no_requires_holding" });
+    expect(gateway.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("maps NO to a sale of stake-worth of a held token, in base units", async () => {
+    gateway.balances.mockResolvedValueOnce({ data: [holding("AAPLX", "1")] });
+    const sale = preparedOrder("order-no");
+    sale.quote!.qty_out = "4.99";
+    gateway.createOrder.mockResolvedValueOnce(sale);
+
+    const res = await post("/api/orders", { asset_id: AAPLX.id, amount: "5", view: { ...YES_VIEW, side: "no" } }, cookie);
+
+    expect(res.status).toBe(200);
+    expect(gateway.createOrder.mock.calls[0]![1]).toMatchObject({ side: "sell", qty: "0.02", qty_unit: "base" });
+  });
+
+  it.each([
+    ["on another underlying", { asset_id: AAPLX.id, amount: "5", view: { ...YES_VIEW, underlying: "TSLA" } }, "view_mismatch"],
+    ["whose side contradicts it", { asset_id: AAPLX.id, amount: "5", side: "sell", view: YES_VIEW }, "view_mismatch"],
+    ["that already resolved", { asset_id: AAPLX.id, amount: "5", view: { ...YES_VIEW, resolves_at: "2020-01-01T00:00:00Z" } }, "view_expired"],
+  ])("refuses a view %s", async (_, body, code) => {
+    const res = await post("/api/orders", body, cookie);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code });
+    expect(gateway.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("applies the order cap to the stake", async () => {
+    const res = await post("/api/orders", { asset_id: AAPLX.id, amount: "11", view: YES_VIEW }, cookie);
+
+    expect(await res.json()).toMatchObject({ code: "over_cap" });
+  });
+
+  it("requires a side when there's no view", async () => {
+    const res = await post("/api/orders", { asset_id: AAPLX.id, amount: "5" }, cookie);
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("open orders and cancel", () => {
+  let cookie: string;
+  const open = { order_id: "order-9", status: "active", asset_id: PENGU.id, base_asset: PENGU.address } as unknown as OrderDetail;
+
+  async function withGuard(guard: Partial<typeof OPEN_GUARD> = {}) {
+    freshApp({ ...OPEN_GUARD, ...guard });
+    ({ cookie } = await signUp());
+  }
+
+  it("lists orders with the status filter and cursor passed through, naming each asset", async () => {
+    await withGuard();
+    gateway.listOrders.mockResolvedValueOnce({ data: [open], pagination: { next_cursor: "c2", limit: 50 } });
+
+    const res = await get("/api/orders?status=pending,active&cursor=c1", cookie);
+
+    const body = (await res.json()) as { data: { asset_symbol: string }[]; pagination: { next_cursor: string } };
+    expect(gateway.listOrders.mock.calls[0]![1]).toEqual({ status: ["pending", "active"], cursor: "c1", limit: undefined });
+    expect(body.data[0]!.asset_symbol).toBe("PENGU");
+    expect(body.pagination.next_cursor).toBe("c2");
+  });
+
+  it("never sends a cancel upstream under DRY_RUN", async () => {
+    await withGuard({ dryRun: true });
+    gateway.getOrder.mockResolvedValueOnce(open);
+
+    const res = await post("/api/orders/order-9/cancel", {}, cookie);
+
+    expect(await res.json()).toMatchObject({ status: "dry_run", needs_signature: false });
+    expect(gateway.cancelOrder).not.toHaveBeenCalled();
+    const exec = await post("/api/orders/order-9/cancel/execute", { confirm_token: "x" }, cookie);
+    expect(exec.status).toBe(403);
+    expect(gateway.executeCancel).not.toHaveBeenCalled();
+  });
+
+  it("refuses to cancel an order that is no longer open", async () => {
+    await withGuard();
+    gateway.getOrder.mockResolvedValueOnce({ ...open, status: "complete" });
+
+    const res = await post("/api/orders/order-9/cancel", {}, cookie);
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "order_not_open" });
+    expect(gateway.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it("finishes a CeFi cancel in one step", async () => {
+    await withGuard();
+    gateway.getOrder.mockResolvedValueOnce(open);
+    gateway.cancelOrder.mockResolvedValueOnce(undefined);
+
+    const res = await post("/api/orders/order-9/cancel", {}, cookie);
+
+    expect(await res.json()).toMatchObject({ status: "cancel_requested", needs_signature: false });
+  });
+
+  it("signs a resting DeFi cancel's payloads on confirm, and only with the matching token", async () => {
+    await withGuard();
+    gateway.getOrder.mockResolvedValueOnce(open);
+    gateway.cancelOrder.mockResolvedValueOnce({ payloads: [{ digest: "d", payload: "cancel-payload" }] });
+
+    const prepared = (await (await post("/api/orders/order-9/cancel", {}, cookie)).json()) as { confirm: { token: string } };
+    const wrong = await post("/api/orders/order-9/cancel/execute", { confirm_token: "nope" }, cookie);
+    const res = await post("/api/orders/order-9/cancel/execute", { confirm_token: prepared.confirm.token }, cookie);
+
+    expect(wrong.status).toBe(403);
+    expect(await res.json()).toEqual({ order_id: "order-9", status: "cancel_pending" });
+    const [, orderId, signatures] = gateway.executeCancel.mock.calls[0]!;
+    expect(orderId).toBe("order-9");
+    expect(verifiesStamp(signatures[0]!, "cancel-payload")).toBe(true);
+  });
+});
+
+describe("wallet additions", () => {
+  let cookie: string;
+
+  beforeEach(async () => {
+    freshApp();
+    ({ cookie } = await signUp());
+  });
+
+  function send(method: string, path: string, body?: unknown) {
+    return app.request(path, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  it("adds, lists with prices and removes watchlist symbols", async () => {
+    expect((await post("/api/watchlist", { symbol: "aaplx" }, cookie)).status).toBe(201);
+    await post("/api/watchlist", { symbol: "AAPLX" }, cookie);
+    expect((await post("/api/watchlist", { symbol: "NOPE" }, cookie)).status).toBe(400);
+
+    const list = (await (await get("/api/watchlist", cookie)).json()) as { symbol: string; price: string; underlying: string }[];
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ symbol: "AAPLX", underlying: "AAPL", price: "250" });
+    expect(priceBook.want).toHaveBeenCalledWith([{ symbol: "AAPLX", economic_asset_id: "econ-aaplx" }]);
+
+    expect((await send("DELETE", "/api/watchlist/AAPLX")).status).toBe(204);
+    expect((await send("DELETE", "/api/watchlist/AAPLX")).status).toBe(404);
+  });
+
+  it("keeps an address book with validated, unique addresses", async () => {
+    const created = await post("/api/address-book", { label: "Cold", address: SOLANA_ADDRESS, chain_family: "solana" }, cookie);
+    const contact = (await created.json()) as { id: string };
+    const dup = await post("/api/address-book", { label: "Again", address: SOLANA_ADDRESS, chain_family: "solana" }, cookie);
+    const wrongChain = await post("/api/address-book", { label: "Bad", address: SOLANA_ADDRESS, chain_family: "evm" }, cookie);
+    const renamed = await send("PATCH", `/api/address-book/${contact.id}`, { label: "Ledger" });
+
+    expect(created.status).toBe(201);
+    expect(dup.status).toBe(409);
+    expect(wrongChain.status).toBe(400);
+    expect(await renamed.json()).toMatchObject({ label: "Ledger", address: SOLANA_ADDRESS });
+    expect(await (await get("/api/address-book", cookie)).json()).toHaveLength(1);
+    expect((await send("DELETE", `/api/address-book/${contact.id}`)).status).toBe(204);
+    expect(await (await get("/api/address-book", cookie)).json()).toEqual([]);
+  });
+
+  it("pages transactions by cursor and labels deposits", async () => {
+    const deposit = {
+      id: "t-in",
+      type: "transfer",
+      asset_flow: "in",
+      status: "completed",
+      transfer: { ...preparedTransfer("t-in"), status: "completed", direction: "in" },
+    } as unknown as TransactionDetail;
+    const buy = { id: "o-1", type: "order", asset_flow: "in", status: "completed", order: { side: "buy" } } as unknown as TransactionDetail;
+    gateway.listTransactions.mockResolvedValueOnce({ data: [deposit, buy], pagination: { next_cursor: "n2", limit: 20 } });
+
+    const res = await get("/api/transactions?cursor=n1&limit=20", cookie);
+
+    const body = (await res.json()) as { data: { id: string; kind: string }[]; pagination: { next_cursor: string } };
+    expect(gateway.listTransactions.mock.calls[0]![1]).toEqual({ cursor: "n1", limit: 20, type: undefined });
+    expect(body.data.map((t) => t.kind)).toEqual(["deposit", "buy"]);
+    expect(body.pagination.next_cursor).toBe("n2");
+  });
+
+  it("reads one transaction by id, and 404s one it can't find", async () => {
+    const buy = { id: "o-1", type: "order", status: "completed", order: { side: "sell" } } as unknown as TransactionDetail;
+    gateway.listTransactions.mockResolvedValueOnce({ data: [buy], pagination: { next_cursor: null, limit: 1 } });
+    gateway.listTransactions.mockResolvedValueOnce({ data: [], pagination: { next_cursor: null, limit: 1 } });
+
+    const found = await get("/api/transactions/o-1", cookie);
+    const missing = await get("/api/transactions/o-2", cookie);
+
+    expect(await found.json()).toMatchObject({ id: "o-1", kind: "sell" });
+    expect(gateway.listTransactions.mock.calls[0]![1]).toEqual({ id: "o-1", limit: 1 });
+    expect(missing.status).toBe(404);
+  });
+
+  it("revalues today's holdings along the price history", async () => {
+    gateway.portfolio.mockResolvedValueOnce({
+      balances: [
+        { ...holding("AAPLX", "2"), asset_id: AAPLX.id, stable: false },
+        { ...holding("USDC", "10"), stable: true },
+      ],
+    } as unknown as Awaited<ReturnType<Gateway["portfolio"]>>);
+    gateway.priceHistoryBatch.mockResolvedValueOnce({
+      window: "7d",
+      resolution: "4h",
+      results: [{ asset_id: "econ-aaplx", symbol: "AAPLX", points: [{ t: "2026-11-20T00:00:00Z", price: "200" }, { t: "2026-11-21T00:00:00Z", price: "250" }] }],
+    });
+
+    const res = await get("/api/portfolio/history?window=7d", cookie);
+
+    expect(gateway.priceHistoryBatch.mock.calls[0]).toEqual([{ assetIds: ["econ-aaplx"] }, "7d", "4h"]);
+    expect(await res.json()).toMatchObject({
+      basis: "current_holdings",
+      points: [
+        { t: "2026-11-20T00:00:00Z", value_usd: "410.00" },
+        { t: "2026-11-21T00:00:00Z", value_usd: "510.00" },
+      ],
+      change_usd: "100.00",
+    });
+    expect((await get("/api/portfolio/history?window=5y", cookie)).status).toBe(400);
+  });
+});
+
+describe("password change", () => {
+  beforeEach(freshApp);
+
+  it("needs the current password, then revokes older sessions and signs this one in again", async () => {
+    const { cookie, email } = await signUp();
+
+    const wrong = await post("/api/password/change", { current_password: "nope-nope", new_password: "brand-new-pass" }, cookie);
+    const same = await post("/api/password/change", { current_password: "password123", new_password: "password123" }, cookie);
+    const res = await post("/api/password/change", { current_password: "password123", new_password: "brand-new-pass" }, cookie);
+
+    expect(wrong.status).toBe(401);
+    expect(await wrong.json()).toMatchObject({ code: "wrong_password" });
+    expect(same.status).toBe(400);
+    expect(res.status).toBe(200);
+    expect((await get("/api/me", cookie)).status).toBe(401);
+    expect((await get("/api/me", sessionCookie(res))).status).toBe(200);
+    expect((await post("/api/login", { email, password: "brand-new-pass" })).status).toBe(200);
+  });
+
+  it("requires a signed-in customer", async () => {
+    const res = await post("/api/password/change", { current_password: "a", new_password: "brand-new-pass" });
+
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("market routes", () => {
+  let cookie: string;
+
+  beforeEach(async () => {
+    freshApp();
+    ({ cookie } = await signUp());
+  });
+
+  it("groups stock listings by underlying and prices only the page", async () => {
+    const res = await get("/api/markets/stocks?q=aap", cookie);
+
+    const body = (await res.json()) as {
+      total: number;
+      data: { underlying: string; headline_symbol: string; issuers: string[]; orderable: boolean; listings: { symbol: string }[] }[];
+    };
+    expect(body.total).toBe(1);
+    expect(body.data[0]).toMatchObject({ underlying: "AAPL", headline_symbol: "AAPLX", orderable: true });
+    expect(body.data[0]!.listings.map((l) => l.symbol)).toEqual(["AAPLX", "AAPLON", "AAPLC"]);
+    expect(priceBook.want.mock.calls[0]![0]).toHaveLength(3);
+  });
+
+  it("filters by issuer and chain", async () => {
+    const ondo = (await (await get("/api/markets/stocks?issuer=ondo", cookie)).json()) as { data: { listings: unknown[] }[] };
+    const none = (await (await get("/api/markets/stocks?chain=base", cookie)).json()) as { total: number };
+
+    expect(ondo.data[0]!.listings).toHaveLength(1);
+    expect(none.total).toBe(0);
+    expect((await get("/api/markets/stocks?issuer=acme", cookie)).status).toBe(400);
+  });
+
+  it("details one listing with candles by economic id and its sibling listings", async () => {
+    const res = await get("/api/markets/AAPLX?window=7d", cookie);
+
+    const body = (await res.json()) as { symbol: string; candles: { available: boolean }; listings: unknown[]; watchlisted: boolean };
+    expect(body).toMatchObject({ symbol: "AAPLX", underlying: "AAPL", price: "250", watchlisted: false, candles: { available: true } });
+    expect(body.listings).toHaveLength(3);
+    expect(gateway.candles.mock.calls[0]).toEqual([{ assetIds: ["econ-aaplx"] }, "7d", "4h"]);
+  });
+
+  it("still details a listing whose price source has no candles", async () => {
+    gateway.candles.mockRejectedValueOnce(new TMError(400, { type: "invalid_argument", message: "candles unavailable" }));
+
+    const res = await get("/api/markets/AAPLON", cookie);
+
+    expect(await res.json()).toMatchObject({ candles: { available: false, data: [] } });
+  });
+
+  it("404s an unlisted symbol", async () => {
+    expect((await get("/api/markets/NOPE", cookie)).status).toBe(404);
+  });
+
+  it("streams polled prices for the requested symbols", async () => {
+    const res = await get("/api/stream/prices?symbols=AAPLX,SOL", cookie);
+
+    expect(res.headers.get("Content-Type")).toMatch(/text\/event-stream/);
+    const reader = res.body!.getReader();
+    const { value } = await reader.read();
+    await reader.cancel();
+    const text = new TextDecoder().decode(value);
+    expect(text).toContain("event: prices");
+    const data = JSON.parse(text.split("data: ")[1]!.split("\n")[0]!) as Record<string, { price: string }>;
+    expect(data.AAPLX!.price).toBe("250");
+    expect(data.SOL!.price).toBe("150.25");
+    expect(gateway.streamBbo).not.toHaveBeenCalled();
   });
 });

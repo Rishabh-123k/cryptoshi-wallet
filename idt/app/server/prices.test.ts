@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { prices, startPricePoller, stopPricePoller } from "./prices.ts";
-import type { PriceHistoryResponse } from "./tm/types.ts";
+import { prices, setBatchFetcher, startDemandPoller, startPricePoller, stopPricePoller } from "./prices.ts";
+import type { BatchPriceHistoryResponse, MarketDataSelector, PriceHistoryResponse } from "./tm/types.ts";
 
 function history(symbol: string, ...values: string[]): PriceHistoryResponse {
   return {
@@ -72,5 +72,59 @@ describe("startPricePoller", () => {
 
     expect(fetchHistory).toHaveBeenCalledTimes(6);
     expect(fetchHistory.mock.calls.slice(3).map(([s]) => s)).toEqual(["SOL", "PENGU", "USDC"]);
+  });
+});
+
+describe("on-demand batch prices", () => {
+  const batch = (selector: MarketDataSelector): BatchPriceHistoryResponse => ({
+    window: "24h",
+    resolution: "1h",
+    results: ("assetIds" in selector ? selector.assetIds : selector.symbols).map((key) => ({
+      asset_id: "assetIds" in selector ? key : undefined,
+      // Market data answers with its own symbol; the request's key decides where the quote is filed.
+      symbol: "assetIds" in selector ? "WHATEVER" : key,
+      points: [
+        { t: "2026-11-26T00:00:00Z", price: "100" },
+        { t: "2026-11-26T23:00:00Z", price: "101" },
+      ],
+    })),
+  });
+
+  it("prices wanted symbols by economic id in batches of 50, and symbols without one by symbol", async () => {
+    const fetchBatch = vi.fn(async (s: MarketDataSelector) => batch(s));
+    setBatchFetcher(fetchBatch);
+    const keys = Array.from({ length: 60 }, (_, i) => ({ symbol: `S${i}X`, economic_asset_id: `e${i}` }));
+
+    await prices.want([...keys, { symbol: "BARE" }]);
+
+    expect(fetchBatch).toHaveBeenCalledTimes(3);
+    expect((fetchBatch.mock.calls[0]![0] as { assetIds: string[] }).assetIds).toHaveLength(50);
+    expect(fetchBatch.mock.calls[2]![0]).toEqual({ symbols: ["BARE"] });
+    expect(prices.get("s0x")).toEqual({ price: "101", change_24h: "0.0100", as_of: "2026-11-26T23:00:00Z" });
+    expect(prices.get("BARE").price).toBe("101");
+  });
+
+  it("doesn't refetch what is already priced, or retry an unpriced symbol on every read", async () => {
+    const fetchBatch = vi.fn(async (): Promise<BatchPriceHistoryResponse> => ({ window: "24h", resolution: "1h", results: [] }));
+    setBatchFetcher(fetchBatch);
+
+    await prices.want([{ symbol: "GHOST" }]);
+    await prices.want([{ symbol: "GHOST" }]);
+
+    expect(fetchBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("polls wanted and pinned symbols until demand lapses", async () => {
+    const fetchBatch = vi.fn(async (s: MarketDataSelector) => batch(s));
+    startDemandPoller({ intervalMs: 20_000, fetchBatch, pinned: () => [{ symbol: "PINNED" }] });
+    await prices.want([{ symbol: "SEEN", economic_asset_id: "e-seen" }]);
+    fetchBatch.mockClear();
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(fetchBatch.mock.calls.map(([s]) => s)).toEqual([{ assetIds: ["e-seen"] }, { symbols: ["PINNED"] }]);
+
+    fetchBatch.mockClear();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(fetchBatch.mock.calls.at(-1)![0]).toEqual({ symbols: ["PINNED"] });
   });
 });

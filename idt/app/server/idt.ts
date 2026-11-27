@@ -4,18 +4,33 @@ import { ApiError } from "./http.ts";
 // Tradeable token symbol -> the asset whose implied distribution is the evidence for it.
 const EVIDENCE_ASSET: Record<string, string> = { CBBTC: "BTC", BTC: "BTC", WBTC: "BTC", ETH: "ETH", WETH: "ETH" };
 
+// A prediction-style view the trade expresses: "underlying above strike by resolves_at" at prob.
+export interface TradeView {
+  underlying: string;
+  strike: number;
+  side: "yes" | "no";
+  prob: number;
+  resolves_at: string;
+  source: "market" | "model";
+}
+
 export interface TradeRecord {
   trade_id: string;
   customer_id: string;
+  // The evidence asset (BTC, ETH) when there is one, otherwise the listing's underlying (AAPL, SOL).
   asset: string;
+  symbol?: string;
+  asset_class?: "crypto" | "stock";
+  view?: TradeView | null;
   side: "buy" | "sell";
   usd_amount: number;
   status: string;
   dry_run: boolean;
   order_id?: string;
   quote?: unknown;
-  version: string;
-  snapshot_id: string;
+  // Null for assets without stored ladder snapshots (stocks, and crypto other than BTC/ETH).
+  version: string | null;
+  snapshot_id: string | null;
   event_id?: string | null;
   cited_post_ids: string[];
   rationale?: string;

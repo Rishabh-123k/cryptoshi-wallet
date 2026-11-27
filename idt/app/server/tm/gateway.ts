@@ -1,6 +1,16 @@
-import { deps, tmFetch } from "./client.ts";
+import { deps, tmFetch, tmStream } from "./client.ts";
 import type {
+  AssetAvailability,
   AssetItem,
+  AssetRestrictions,
+  BatchPriceHistoryResponse,
+  CancelOrderResponse,
+  CandleHistoryResponse,
+  ListOrdersQuery,
+  ListTransactionsQuery,
+  ListTransfersQuery,
+  MarketDataSelector,
+  PriceResponse,
   BalancesResponse,
   CreateOrderRequest,
   CreateOrderResponse,
@@ -16,6 +26,21 @@ import type {
 } from "./types.ts";
 
 const GATEWAY = "/v1/gateway";
+const MARKET = "/v1/defi/market";
+
+function query(params: Record<string, string | number | undefined>): string {
+  const q = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== "") q.set(key, String(value));
+  }
+  const text = q.toString();
+  return text ? `?${text}` : "";
+}
+
+function selector(s: MarketDataSelector, single = false): Record<string, string> {
+  if ("assetIds" in s) return { [single ? "asset_id" : "asset_ids"]: s.assetIds.join(",") };
+  return { [single ? "symbol" : "symbols"]: s.symbols.join(",") };
+}
 
 export async function createOrganizationUser(externalRefId: string, signerPublicKey: string): Promise<OrganizationUser> {
   return tmFetch(`/v1/account/organizations/${await deps.organizationId()}/users`, {
@@ -24,13 +49,52 @@ export async function createOrganizationUser(externalRefId: string, signerPublic
   });
 }
 
-export function listAssets(): Promise<Page<AssetItem>> {
-  return tmFetch(`${GATEWAY}/assets?venue=defi&limit=100`, { auth: "none" });
+// With no asset class this is the DeFi crypto list the wallet always read. Stocks are opt-in upstream.
+export function listAssets(options: { assetClass?: string; venue?: string } = {}): Promise<Page<AssetItem>> {
+  const { assetClass, venue = assetClass ? undefined : "defi" } = options;
+  const params = assetClass ? { venue, asset_class: assetClass } : { venue, limit: 100 };
+  return tmFetch(`${GATEWAY}/assets${query(params)}`, { auth: "none" });
 }
 
-export function priceHistory(symbol: string): Promise<PriceHistoryResponse> {
-  const query = new URLSearchParams({ symbol, window: "24h", resolution: "5m" });
-  return tmFetch(`/v1/defi/market/prices/history?${query}`, { auth: "none" });
+// Countries each set of assets can't be traded from. Public.
+export function restrictions(): Promise<AssetRestrictions> {
+  return tmFetch(`${GATEWAY}/assets/restrictions`, { auth: "none" });
+}
+
+// What the requesting country (this server's, since every call originates here) may trade.
+export function availability(): Promise<AssetAvailability> {
+  return tmFetch(`${GATEWAY}/assets/availability`);
+}
+
+export function priceHistory(symbol: string, window = "24h", resolution = "5m"): Promise<PriceHistoryResponse> {
+  return tmFetch(`${MARKET}/prices/history${query({ symbol, window, resolution })}`, { auth: "none" });
+}
+
+// One symbol's 1h/4h/24h OHLC summary. The endpoint takes a single asset, so batch reads use priceHistoryBatch.
+export function prices(symbol: string): Promise<PriceResponse> {
+  return tmFetch(`${MARKET}/prices${query({ symbol })}`, { auth: "none" });
+}
+
+// Unknown assets come back as per-entry errors, not a failed request.
+export function priceHistoryBatch(
+  assets: MarketDataSelector,
+  window = "24h",
+  resolution = "1h",
+): Promise<BatchPriceHistoryResponse> {
+  return tmFetch(`${MARKET}/prices/history/batch${query({ ...selector(assets), window, resolution })}`, { auth: "none" });
+}
+
+export function candles(asset: MarketDataSelector, window = "30d", resolution = "1d"): Promise<CandleHistoryResponse> {
+  return tmFetch(`${MARKET}/prices/candles${query({ ...selector(asset, true), window, resolution })}`, { auth: "none" });
+}
+
+// Best bid/offer server-sent events, relayed as-is. The caller owns the body and must cancel it.
+export function streamBbo(signal?: AbortSignal): Promise<Response> {
+  return tmStream(`${MARKET}/stream/bbo`, signal);
+}
+
+export function unifiedBalances(userId: string): Promise<BalancesResponse> {
+  return tmFetch(`${GATEWAY}/balances/unified`, { onBehalfOf: userId });
 }
 
 export function portfolio(userId: string): Promise<PortfolioResponse> {
@@ -61,6 +125,24 @@ export function getOrder(userId: string, orderId: string): Promise<OrderDetail> 
   return tmFetch(`${GATEWAY}/orders/${encodeURIComponent(orderId)}`, { onBehalfOf: userId });
 }
 
+export function listOrders(userId: string, q: ListOrdersQuery = {}): Promise<Page<OrderDetail>> {
+  const params = { limit: q.limit ?? 50, cursor: q.cursor, status: q.status?.join(","), venue: q.venue };
+  return tmFetch(`${GATEWAY}/orders${query(params)}`, { onBehalfOf: userId });
+}
+
+// CeFi: canceled at once (202, no body). Resting DeFi: payloads to sign and pass to executeCancel.
+export function cancelOrder(userId: string, orderId: string): Promise<CancelOrderResponse | undefined> {
+  return tmFetch(`${GATEWAY}/orders/${encodeURIComponent(orderId)}/cancel`, { method: "POST", onBehalfOf: userId });
+}
+
+export function executeCancel(userId: string, orderId: string, signatures: string[]): Promise<ExecuteOrderResponse> {
+  return tmFetch(`${GATEWAY}/orders/${encodeURIComponent(orderId)}/cancel/execute`, {
+    method: "POST",
+    onBehalfOf: userId,
+    body: { signatures, auth_type: "api_key" },
+  });
+}
+
 export function createTransfer(userId: string, transfer: CreateTransferRequest): Promise<TransferDetail> {
   return tmFetch(`${GATEWAY}/transfers`, {
     method: "POST",
@@ -81,6 +163,13 @@ export function getTransfer(userId: string, transferId: string): Promise<Transfe
   return tmFetch(`${GATEWAY}/transfers/${encodeURIComponent(transferId)}`, { onBehalfOf: userId });
 }
 
-export function listTransactions(userId: string): Promise<Page<TransactionDetail>> {
-  return tmFetch(`${GATEWAY}/transactions?limit=50`, { onBehalfOf: userId });
+export function listTransfers(userId: string, q: ListTransfersQuery = {}): Promise<Page<TransferDetail>> {
+  return tmFetch(`${GATEWAY}/transfers${query({ limit: q.limit ?? 50, cursor: q.cursor, status: q.status })}`, {
+    onBehalfOf: userId,
+  });
+}
+
+export function listTransactions(userId: string, q: ListTransactionsQuery = {}): Promise<Page<TransactionDetail>> {
+  const params = { limit: q.limit ?? 50, cursor: q.cursor, type: q.type?.join(","), id: q.id };
+  return tmFetch(`${GATEWAY}/transactions${query(params)}`, { onBehalfOf: userId });
 }

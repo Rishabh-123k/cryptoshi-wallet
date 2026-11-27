@@ -9,6 +9,7 @@ import { ApiError, errorResponse } from "./http.ts";
 import type { PriceBook } from "./prices.ts";
 import { authRoutes } from "./routes/auth.ts";
 import { idtRoutes } from "./routes/idt.ts";
+import { marketRoutes } from "./routes/markets.ts";
 import { orderRoutes } from "./routes/orders.ts";
 import { transferRoutes } from "./routes/transfers.ts";
 import { walletRoutes } from "./routes/wallet.ts";
@@ -36,6 +37,7 @@ export function createApp(deps: AppDeps) {
     .route("/api", authRoutes(deps))
     .route("/api", walletRoutes(deps))
     .route("/api", orderRoutes(deps))
+    .route("/api", marketRoutes(deps))
     .route("/api", transferRoutes(deps))
     .route("/api", idtRoutes())
     .route("/api", journalRoutes(deps))

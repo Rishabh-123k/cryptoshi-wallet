@@ -34,5 +34,18 @@ export async function tmFetch<T>(path: string, request: TMRequest = {}): Promise
       throw unreachable(err);
     });
   if (!res.ok) throw await readTMError(res);
-  return (await res.json()) as T;
+  // A CeFi cancel answers 202 with no body.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+// Opens a public server-sent event stream and hands back the live response for the caller to relay.
+export async function tmStream(path: string, signal?: AbortSignal): Promise<Response> {
+  const res = await deps
+    .fetch(`${TM_API_URL}${path}`, { method: "GET", headers: { Accept: "text/event-stream" }, signal })
+    .catch((err: unknown) => {
+      throw unreachable(err);
+    });
+  if (!res.ok) throw await readTMError(res);
+  return res;
 }

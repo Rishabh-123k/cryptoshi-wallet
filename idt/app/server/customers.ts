@@ -6,6 +6,20 @@ import type { OrganizationUserWallet } from "./tm/types.ts";
 
 export type Wallet = OrganizationUserWallet;
 
+export interface WatchItem {
+  symbol: string;
+  added_at: string;
+}
+
+export interface Contact {
+  id: string;
+  label: string;
+  address: string;
+  chain_family: "solana" | "evm";
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Customer {
   id: string;
   email: string;
@@ -16,6 +30,25 @@ export interface Customer {
   created_at: string;
   // Bumped on password reset; sessions signed with an older version stop working.
   session_version?: number;
+  watchlist?: WatchItem[];
+  addressBook?: Contact[];
+}
+
+export const MAX_WATCHLIST = 100;
+export const MAX_CONTACTS = 200;
+
+export class LimitReached extends Error {
+  constructor(what: string, max: number) {
+    super(`${what} holds at most ${max} entries`);
+    this.name = "LimitReached";
+  }
+}
+
+export class DuplicateContact extends Error {
+  constructor() {
+    super("that address is already in the address book");
+    this.name = "DuplicateContact";
+  }
 }
 
 interface CustomerFile {
@@ -108,4 +141,83 @@ export function setPassword(id: string, password: string): Customer {
   customer.session_version = sessionVersion(customer) + 1;
   persist();
   return customer;
+}
+
+function mustFind(id: string): Customer {
+  const customer = findById(id);
+  if (!customer) throw new Error(`unknown customer ${id}`);
+  return customer;
+}
+
+export function watchlist(customer: Customer): WatchItem[] {
+  return customer.watchlist ?? [];
+}
+
+// Adding a symbol already watched is a no-op that keeps its original position.
+export function addWatch(id: string, symbol: string): WatchItem[] {
+  const customer = mustFind(id);
+  const list = watchlist(customer);
+  const upper = symbol.toUpperCase();
+  if (list.some((w) => w.symbol === upper)) return list;
+  if (list.length >= MAX_WATCHLIST) throw new LimitReached("the watchlist", MAX_WATCHLIST);
+  customer.watchlist = [...list, { symbol: upper, added_at: new Date().toISOString() }];
+  persist();
+  return customer.watchlist;
+}
+
+export function removeWatch(id: string, symbol: string): boolean {
+  const customer = mustFind(id);
+  const list = watchlist(customer);
+  const next = list.filter((w) => w.symbol !== symbol.toUpperCase());
+  if (next.length === list.length) return false;
+  customer.watchlist = next;
+  persist();
+  return true;
+}
+
+// Every symbol any customer watches, so the price poller keeps them fresh.
+export function allWatchedSymbols(): string[] {
+  return [...new Set(store.customers.flatMap((c) => watchlist(c).map((w) => w.symbol)))];
+}
+
+export function addressBook(customer: Customer): Contact[] {
+  return customer.addressBook ?? [];
+}
+
+export function addContact(id: string, input: Pick<Contact, "label" | "address" | "chain_family">): Contact {
+  const customer = mustFind(id);
+  const book = addressBook(customer);
+  if (book.length >= MAX_CONTACTS) throw new LimitReached("the address book", MAX_CONTACTS);
+  if (book.some((c) => c.address === input.address)) throw new DuplicateContact();
+  const now = new Date().toISOString();
+  const contact: Contact = { id: randomUUID(), ...input, created_at: now, updated_at: now };
+  customer.addressBook = [...book, contact];
+  persist();
+  return contact;
+}
+
+export function updateContact(
+  id: string,
+  contactId: string,
+  patch: Partial<Pick<Contact, "label" | "address" | "chain_family">>,
+): Contact | undefined {
+  const customer = mustFind(id);
+  const book = addressBook(customer);
+  const existing = book.find((c) => c.id === contactId);
+  if (!existing) return undefined;
+  if (patch.address && book.some((c) => c.id !== contactId && c.address === patch.address)) throw new DuplicateContact();
+  const updated = { ...existing, ...patch, updated_at: new Date().toISOString() };
+  customer.addressBook = book.map((c) => (c.id === contactId ? updated : c));
+  persist();
+  return updated;
+}
+
+export function removeContact(id: string, contactId: string): boolean {
+  const customer = mustFind(id);
+  const book = addressBook(customer);
+  const next = book.filter((c) => c.id !== contactId);
+  if (next.length === book.length) return false;
+  customer.addressBook = next;
+  persist();
+  return true;
 }

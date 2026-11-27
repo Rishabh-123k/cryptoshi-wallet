@@ -128,6 +128,112 @@ const cases: Case[] = [
     authorized: true,
     onBehalfOf: USER,
   },
+  {
+    name: "listAssets with an asset class",
+    call: () => gateway.listAssets({ assetClass: "crypto,stock" }),
+    method: "GET",
+    path: "/v1/gateway/assets?asset_class=crypto%2Cstock",
+    authorized: false,
+  },
+  {
+    name: "restrictions",
+    call: () => gateway.restrictions(),
+    method: "GET",
+    path: "/v1/gateway/assets/restrictions",
+    authorized: false,
+  },
+  {
+    name: "availability",
+    call: () => gateway.availability(),
+    method: "GET",
+    path: "/v1/gateway/assets/availability",
+    authorized: true,
+  },
+  {
+    name: "listOrders",
+    call: () => gateway.listOrders(USER, { status: ["pending", "active"], cursor: "c1" }),
+    method: "GET",
+    path: "/v1/gateway/orders?limit=50&cursor=c1&status=pending%2Cactive",
+    authorized: true,
+    onBehalfOf: USER,
+  },
+  {
+    name: "cancelOrder",
+    call: () => gateway.cancelOrder(USER, "ord-1"),
+    method: "POST",
+    path: "/v1/gateway/orders/ord-1/cancel",
+    authorized: true,
+    onBehalfOf: USER,
+  },
+  {
+    name: "executeCancel",
+    call: () => gateway.executeCancel(USER, "ord-1", ["s1"]),
+    method: "POST",
+    path: "/v1/gateway/orders/ord-1/cancel/execute",
+    authorized: true,
+    onBehalfOf: USER,
+    body: { signatures: ["s1"], auth_type: "api_key" },
+  },
+  {
+    name: "listTransfers",
+    call: () => gateway.listTransfers(USER, { cursor: "c2" }),
+    method: "GET",
+    path: "/v1/gateway/transfers?limit=50&cursor=c2",
+    authorized: true,
+    onBehalfOf: USER,
+  },
+  {
+    name: "listTransactions with a cursor",
+    call: () => gateway.listTransactions(USER, { cursor: "next/1", limit: 20 }),
+    method: "GET",
+    path: "/v1/gateway/transactions?limit=20&cursor=next%2F1",
+    authorized: true,
+    onBehalfOf: USER,
+  },
+  {
+    name: "listTransactions by id",
+    call: () => gateway.listTransactions(USER, { id: "tx-1", limit: 1 }),
+    method: "GET",
+    path: "/v1/gateway/transactions?limit=1&id=tx-1",
+    authorized: true,
+    onBehalfOf: USER,
+  },
+  {
+    name: "unifiedBalances",
+    call: () => gateway.unifiedBalances(USER),
+    method: "GET",
+    path: "/v1/gateway/balances/unified",
+    authorized: true,
+    onBehalfOf: USER,
+  },
+  {
+    name: "prices",
+    call: () => gateway.prices("AAPLX"),
+    method: "GET",
+    path: "/v1/defi/market/prices?symbol=AAPLX",
+    authorized: false,
+  },
+  {
+    name: "priceHistoryBatch by economic asset id",
+    call: () => gateway.priceHistoryBatch({ assetIds: ["e1", "e2"] }, "1d", "1h"),
+    method: "GET",
+    path: "/v1/defi/market/prices/history/batch?asset_ids=e1%2Ce2&window=1d&resolution=1h",
+    authorized: false,
+  },
+  {
+    name: "priceHistoryBatch by symbol",
+    call: () => gateway.priceHistoryBatch({ symbols: ["AAPLX", "SOL"] }),
+    method: "GET",
+    path: "/v1/defi/market/prices/history/batch?symbols=AAPLX%2CSOL&window=24h&resolution=1h",
+    authorized: false,
+  },
+  {
+    name: "candles",
+    call: () => gateway.candles({ assetIds: ["e1"] }, "7d", "1d"),
+    method: "GET",
+    path: "/v1/defi/market/prices/candles?asset_id=e1&window=7d&resolution=1d",
+    authorized: false,
+  },
 ];
 
 it.each(cases)("$name", async (tc) => {
@@ -141,4 +247,29 @@ it.each(cases)("$name", async (tc) => {
   expect(headers.Authorization).toBe(tc.authorized ? "Bearer org-token" : undefined);
   expect(headers["TM-On-Behalf-Of"]).toBe(tc.onBehalfOf);
   expect(init!.body === undefined ? undefined : JSON.parse(init!.body as string)).toEqual(tc.body);
+});
+
+it("reads a 202 with no body as undefined (a CeFi cancel)", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 202 }));
+
+  await expect(gateway.cancelOrder(USER, "ord-1")).resolves.toBeUndefined();
+});
+
+it("relays the BBO stream response without reading it", async () => {
+  const body = new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode("event: bbo\ndata: {}\n\n")) });
+  fetchMock.mockResolvedValueOnce(new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
+
+  const res = await gateway.streamBbo();
+
+  const [url, init] = fetchMock.mock.calls[0]!;
+  expect(url).toBe(`${TM_API_URL}/v1/defi/market/stream/bbo`);
+  expect((init!.headers as Record<string, string>).Authorization).toBeUndefined();
+  expect(res.headers.get("Content-Type")).toBe("text/event-stream");
+  await res.body!.cancel();
+});
+
+it("throws the upstream envelope when the stream is refused", async () => {
+  fetchMock.mockResolvedValueOnce(new Response('{"type":"resource_exhausted","message":"too many streams"}', { status: 429 }));
+
+  await expect(gateway.streamBbo()).rejects.toMatchObject({ status: 429, message: "too many streams" });
 });
