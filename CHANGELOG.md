@@ -3,6 +3,17 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:08 — backend-agent — docs(db): Supabase setup guide and store docs
+- `supabase/README.md` (new): how to:
+  - create the project;
+  - pick the connection string (the transaction pooler on port 6543);
+  - run the migration (SQL editor, psql or `npm run db:migrate`);
+  - run `npm run db:import`;
+  - set `DATABASE_URL` for both the Node server and the engine;
+  - set the Fly.io secrets (`SESSION_SECRET`, `WALLET_SIGNER_KEY`).
+  It also covers running the tests against a throwaway database.
+- `idt/docs/backend-api.md`: a new "Customer store" section (JSON vs Postgres, what is stored, atomicity, secrets, db chores). The engine "Store backend" section now covers Postgres: the auto order, `IDT_STORE=postgres`, the `X-IDT-Store` values and `postgres_down_reason`.
+
 ## 2026-11-27 15:08 — backend-agent — feat(store): Postgres engine store; auto prefers Postgres, then Snowflake, then SQLite
 - `idt/idt/store/postgres.py` (new): the same functions as `sqlite.py`, on psycopg 3, against the Supabase tables in `supabase/migrations/0001_init.sql`.
   - Types: timestamptz returned as UTC datetimes, jsonb returned decoded, real booleans, `= ANY(%s)` for lists. Prepared statements are off, so the transaction pooler works.

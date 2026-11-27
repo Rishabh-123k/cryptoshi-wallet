@@ -286,26 +286,46 @@ Watchlisted symbols are kept priced by the server's batch poller.
 
 ---
 
+## Customer store (Node: JSON file or Postgres)
+Customer records live in one of two stores with identical behaviour, chosen at startup:
+
+| `DATABASE_URL` | Store |
+|---|---|
+| unset (default) | `DATA_FILE` (`data/customers.json`), rewritten atomically (temp file + rename) on every change. Reset links are in memory. |
+| `postgres://…` | Postgres (Supabase): tables `customers`, `customer_watchlist`, `customer_contacts`, `customer_jars` and `password_resets`. See `supabase/README.md`. |
+
+- **What's stored:** email, scrypt salt and hash (never the password), `external_ref_id`, the True Markets `user_id` and wallets, `session_version`, the watchlist, the address book, jars (integer cents) and the sha256 hashes of reset links (never a usable token).
+- **Atomicity:** every Postgres write runs in one transaction that first locks the customer row (`SELECT … FOR UPDATE`). The watchlist/contact/jar caps, duplicate-address checks and the jar cash rule (allocations never exceed cash when money goes in; never take out more than a jar holds) are checked inside that lock. So two concurrent jar moves can't both spend the same free cash. A reset link is consumed with a single `DELETE … RETURNING`, so it works once.
+- **API behaviour is unchanged:** the same responses and error codes (`insufficient_cash`, `insufficient_jar`, `limit_reached`, `reset_invalid`, …) on either store.
+- **Secrets are never in the database.** `WALLET_SIGNER_KEY` and `SESSION_SECRET` env vars override the generated files `data/wallet-signer-key` and `data/session-secret`; set them as secrets when deploying. The True Markets key stays at `TM_API_KEY_PATH`.
+- **One-off chores** (`cd idt/app`, with `DATABASE_URL` set):
+  - `npm run db:migrate` applies `supabase/migrations/*.sql`.
+  - `npm run db:import` copies `DATA_FILE` into Postgres. It skips customers already there and prints counts only.
+
+---
+
 ## Engine (proxied unchanged at `/api/idt/*`, public GETs)
 
-### Store backend (Snowflake or SQLite)
-The engine stores snapshots, shift events, posts and the trade journal in Snowflake when it can reach it, and in SQLite (`idt/data/idt.sqlite`, gitignored) otherwise. `IDT_STORE` picks the mode:
+### Store backend (Postgres, Snowflake or SQLite)
+The engine stores snapshots, shift events, posts and the trade journal in Postgres (Supabase, `DATABASE_URL`) or Snowflake when it can reach one, and in SQLite (`idt/data/idt.sqlite`, gitignored) otherwise. All three have the same tables (`supabase/migrations/0001_init.sql` for Postgres). `IDT_STORE` picks the mode:
 
 | `IDT_STORE` | Behaviour |
 |---|---|
-| `auto` (default) | Try Snowflake once (login timeout `SNOWFLAKE_LOGIN_TIMEOUT`, 8 s). A failure is cached for `STORE_RETRY_SECONDS` (600 s) and SQLite serves every call meanwhile. A connection lost mid-call is retried on SQLite. |
-| `snowflake` | Snowflake only. When it's unreachable, store-backed routes answer `503 {"detail": "journal storage is unavailable: …", "code": "store_unavailable"}`. |
+| `auto` (default) | Try, in order, Postgres (if `DATABASE_URL` is set; connect timeout `PG_CONNECT_TIMEOUT`, 5 s), then Snowflake (if `SNOWFLAKE_ACCOUNT`/`SNOWFLAKE_USER` are set; login timeout `SNOWFLAKE_LOGIN_TIMEOUT`, 8 s), then SQLite. Each remote's failure is cached for `STORE_RETRY_SECONDS` (600 s) and the next backend serves every call meanwhile. A connection lost mid-call is retried on the next backend. |
+| `postgres` | Postgres only. When it's unreachable, store-backed routes answer `503 {"detail": "journal storage is unavailable: …", "code": "store_unavailable"}`. |
+| `snowflake` | Snowflake only, with the same 503. |
 | `sqlite` | SQLite only. |
 
-- Store-backed responses (`/internal/journal`, `/internal/trades/total`, `/internal/evidence/version`, `/api/idt/evidence`, `/api/idt/shifts`, `/api/idt/shifts/:id`, `/api/idt/ask`) carry an `X-IDT-Store: sqlite | snowflake` header. The dict bodies of evidence, ask, trades total and evidence version also carry `"store"`. The journal stays a bare list.
-- `GET /internal/store` returns `{ mode, store, snowflake_down_reason }`.
-- On SQLite, Cortex isn't available:
+- Store-backed responses (`/internal/journal`, `/internal/trades/total`, `/internal/evidence/version`, `/api/idt/evidence`, `/api/idt/shifts`, `/api/idt/shifts/:id`, `/api/idt/ask`) carry an `X-IDT-Store: postgres | snowflake | sqlite` header. The dict bodies of evidence, ask, trades total and evidence version also carry `"store"`. The journal stays a bare list.
+- `GET /internal/store` returns `{ mode, store, postgres_down_reason, snowflake_down_reason }`.
+- Postgres connects with prepared statements off, so Supabase's transaction pooler (port 6543) works. On first connect it creates any missing engine tables and enables RLS on them (idempotent).
+- On Postgres and on SQLite, Cortex isn't available:
   - Nothing is embedded or sentiment-scored, so `sentiment` labels are `null`.
   - Ask ranks shift events by the size of the probability move and posts by in-window first, then newest. `similarity`/`sim` is `null`.
   - When `AI_COMPLETE` can't run, ask returns `degraded: true`, no written answer, and the numbers and posts it found.
   - Evidence fills from live venues: an empty or stale store starts a background snapshot (`refreshing: true`), and the next poll has ladders.
-- `/internal/trades/total` (the cumulative cap) adds SQLite's live trades to Snowflake's, so trades made during an outage still count.
-- Data written to SQLite during an outage is not copied back to Snowflake.
+- `/internal/trades/total` (the cumulative cap) adds SQLite's live trades to the remote store's (Postgres or Snowflake), so trades made during an outage still count.
+- Data written to SQLite during an outage is not copied back to the remote store.
 
 ### `GET /api/idt/stocks/ladder?underlying=AAPL&horizon=next&symbol=AAPLX`
 
