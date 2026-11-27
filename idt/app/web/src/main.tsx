@@ -36,6 +36,14 @@ const queryClient = new QueryClient({
   },
 });
 
+// PWA: the service worker caches only the app shell and static assets (never /api). Dev builds skip it so
+// Vite's HMR is never served stale.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

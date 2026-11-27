@@ -3,6 +3,17 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:20 — frontend-agent — feat(web): installable PWA: manifest, icons, shell-only service worker
+- `idt/app/web/public/manifest.webmanifest` (new): name/short_name "cryptoshi", `display: standalone`, `start_url` "/", theme and background #07080a, icons 192, 512 and maskable 512.
+- `web/public/icons/*.png` (new): icon-192, icon-512, icon-maskable-512 (mark inside the 80% safe zone), apple-touch-icon (180), favicon-32. `web/public/favicon.svg` (new). All drawn from the Logo's bordered "cs" mark in `web/icons/icon.svg` / `icon-maskable.svg`.
+- `web/icons/make-icons.mjs` (new): re-renders the PNGs. sharp and resvg aren't installed here, so it rasterises the SVGs with headless Chrome via playwright-core (`npm i --no-save playwright-core && node web/icons/make-icons.mjs`). The text uses JetBrains Mono when installed, else Menlo/monospace (these PNGs used the fallback).
+- `web/public/sw.js` (new): caches the app shell ("/", manifest, icons) and hashed `/assets/*` only. Navigations are network-first with the cached shell as the offline fallback; static files are cache-first. It never handles `/api/*`, other origins or non-GET requests, so balances, quotes and orders are always live.
+- `web/src/main.tsx`: registers `/sw.js` on load in production builds only (`import.meta.env.PROD`).
+- `web/index.html`: viewport `viewport-fit=cover`, theme-color, manifest, SVG + PNG favicons, apple-touch-icon and the apple web-app metas (black-translucent status bar). This also ends the `/favicon.ico` 404 seen on every page load.
+- `web/src/components/AppShell.tsx`: the phone top bar grows by `env(safe-area-inset-top)` so it clears the status bar when installed.
+- Verified: a production build (scratch outDir) under `vite preview` registers the worker, the page is controlled after reload, and the cache holds only the shell, icons and `/assets/*` (no `/api`). The deploy agent's Dockerfile must keep `web/public` in the build context for these files to ship.
+- Tests: npm test passing; `tsc -p web` clean.
+
 ## 2026-11-27 15:19 — frontend-agent — feat(web): every page reflows to one column on phones, tables become cards
 - `idt/app/web/src/pages/Home.tsx`: balance, actions, holdings and activity stack below lg; the holdings table becomes rows of asset (with balance) · value over 24h · Buy/Sell; jars strip 2-up; P&L header wraps.
 - `pages/Browse.tsx` (Markets): rows become compact cards (star · name · price over 24h · inline Buy/Sell) below lg via a `PriceCells` cell that is `lg:contents` on desktop; issuer/network columns and the header row show from lg; full-width search; pagination wraps.

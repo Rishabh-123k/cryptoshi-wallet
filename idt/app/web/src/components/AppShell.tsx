@@ -183,7 +183,7 @@ function MoreSheet({ email, onClose }: { email: string; onClose: () => void }) {
 
 function MobileTopBar({ email }: { email: string }) {
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-edge bg-night/95 px-4 pt-[env(safe-area-inset-top)] md:hidden">
+    <header className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between border-b border-edge bg-night/95 px-4 pt-[env(safe-area-inset-top)] md:hidden">
       <Link to="/" className="text-text no-underline" aria-label="cryptoshi home">
         <Logo />
       </Link>

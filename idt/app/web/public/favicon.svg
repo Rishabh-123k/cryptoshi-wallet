@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#07080a"/>
+  <rect x="40" y="40" width="432" height="432" fill="none" stroke="#f3f5f7" stroke-width="28"/>
+  <text x="256" y="256" dy="0.35em" text-anchor="middle" fill="#f3f5f7" font-family="'JetBrains Mono', Menlo, Consolas, ui-monospace, monospace" font-weight="500" font-size="220" letter-spacing="-4">cs</text>
+</svg>
