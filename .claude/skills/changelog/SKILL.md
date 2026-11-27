@@ -17,4 +17,4 @@ Format, written like a commit message:
 - Use conventional-commit types: feat, fix, chore, docs, test, refactor, style.
 - Temporary changes are marked `(IN PROGRESS, revert when done)`, and the revert gets its own entry.
 - Changes outside the repo count too: Figma edits (give the node IDs), MCP or config changes.
-- Do not commit unless the user asks.
+- Commit each verified unit of work (tests and typecheck passing) together with its changelog entry, on the current feature branch (`feat/trading-wallet`). Use conventional-commit messages. Never commit `.env`, `.secrets/`, `data/` or key JSONs. Ask before pushing or merging to main.
