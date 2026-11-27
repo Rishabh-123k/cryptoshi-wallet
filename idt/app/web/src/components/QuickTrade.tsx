@@ -5,6 +5,7 @@ import { chainName, holdings, sanitizeDecimal, tokenAmount, usd } from "../forma
 import { useTradeGuard } from "../idt.ts";
 import { orderErrorView, quickTradeKey, sellChips, useOrderTicket, type Side } from "../orderTicket.ts";
 import type { BalanceItem, CatalogListing } from "../types.ts";
+import { OddsStrip } from "./OddsStrip.tsx";
 import { AssetTile, Badge, Banner, Button, DetailRow, Drawer, Label, SettlementNotice, Spinner, TextButton } from "./ui.tsx";
 
 export function OrderError({ err, onRetry }: { err: Error; onRetry: () => void }) {
@@ -269,6 +270,7 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
         )}
         {guard.data && (guard.data.dry_run ? <Badge tone="amber">DRY_RUN</Badge> : <Badge tone="down">LIVE</Badge>)}
       </div>
+      {listing?.asset_class === "stock" && <OddsStrip underlying={listing.underlying} symbol={listing.symbol} onNavigate={onClose} />}
       {detail.isPending && <Spinner />}
       {detail.error && <Banner tone="error">{detail.error.message}</Banner>}
       {d && !listing && <Banner tone="error">That listing isn't in the catalog.</Banner>}

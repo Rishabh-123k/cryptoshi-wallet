@@ -6,6 +6,7 @@ import {
   contractLabel,
   describeTransaction,
   isDeposit,
+  nearestContract,
   isSimulatedOrderId,
   livePriceOrNull,
   orderStockGroups,
@@ -180,5 +181,18 @@ describe("simulated labels", () => {
     } as TransactionDetail;
     expect(describeTransaction(tx).title).toBe("Simulated: Bought SOL");
     expect(describeTransaction(tx).detail).toBe("Dry run, never sent");
+  });
+});
+
+describe("nearestContract", () => {
+  const cs = [{ strike: 340 }, { strike: 350 }, { strike: 360 }];
+  it("picks the strike nearest spot, lower strike on a tie", () => {
+    expect(nearestContract(cs, 352)?.strike).toBe(350);
+    expect(nearestContract(cs, 355)?.strike).toBe(350);
+    expect(nearestContract(cs, 900)?.strike).toBe(360);
+  });
+  it("returns null with no contracts or spot", () => {
+    expect(nearestContract([], 350)).toBeNull();
+    expect(nearestContract(cs, null)).toBeNull();
   });
 });

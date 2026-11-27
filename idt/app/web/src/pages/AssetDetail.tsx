@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, isPriceMoved, tradeErrorTitle, useMarketDetail, usePortfolio, useToggleWatch } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { useQuickTrade } from "../components/QuickTrade.tsx";
+import { OddsStrip } from "../components/OddsStrip.tsx";
 import { BucketPanels, focusDomain, Legend, SurvivalChart, TimeSeriesChart, type CurveSeries, type SeriesPoint } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
 import {
@@ -592,14 +593,18 @@ export function AssetDetail() {
               <div className="flex flex-col gap-4">
                 <PositionCard detail={d} />
                 <ListingsCard listings={d.listings} current={d.symbol} />
-                {(d.asset_class === "stock" || evidence) && (
-                  <button
-                    type="button"
-                    onClick={() => setTab("predictions")}
-                    className="cursor-pointer border-none bg-transparent p-0 text-left text-[13px] text-muted underline hover:text-text"
-                  >
-                    See what prediction markets imply for {d.underlying} →
-                  </button>
+                {d.asset_class === "stock" ? (
+                  <OddsStrip underlying={d.underlying} symbol={d.symbol} />
+                ) : (
+                  evidence && (
+                    <button
+                      type="button"
+                      onClick={() => setTab("predictions")}
+                      className="cursor-pointer border-none bg-transparent p-0 text-left text-[13px] text-muted underline hover:text-text"
+                    >
+                      See what prediction markets imply for {d.underlying} →
+                    </button>
+                  )
                 )}
               </div>
             </div>

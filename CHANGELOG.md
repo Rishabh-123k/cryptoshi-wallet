@@ -3,6 +3,14 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 22:52 — frontend-agent — feat(web): one-line prediction odds strip in QuickTrade and on the asset Overview
+- `idt/app/web/src/components/OddsStrip.tsx` (new): reads `/api/idt/stocks/contracts?horizon=next` and picks the contract nearest spot. It renders e.g. "Market odds: 58% AAPL finishes above $360.00 by Fri, Nov 27" with a market/model badge, linked to `/asset/:symbol?tab=predictions`. It renders nothing while loading, on an error, or with no contracts.
+- `components/QuickTrade.tsx`: the strip sits under the drawer header for stock listings, and clicking it closes the drawer.
+- `pages/AssetDetail.tsx`: on Overview the strip replaces the "See what prediction markets imply" link for stocks. BTC/ETH keep that link.
+- `format.ts`: `nearestContract` (ties go to the lower strike), `resolvesLabel`.
+- Why: a MUST in `idt/docs/product-direction.md` (odds inside the trading flow).
+- Tests: format.test.ts "nearestContract". npm test 262/262, typecheck clean.
+
 ## 2026-11-26 22:51 — frontend-agent — feat(web): label every dry-run order and quote as simulated
 - `components/ui.tsx`: the SettlementNotice dry-run state now reads "Simulated (dry run): nothing was signed or sent and no funds moved…".
 - `components/QuickTrade.tsx`, `pages/Trade.tsx`, `pages/AssetDetail.tsx`: under DRY_RUN the Confirm buttons say "(simulated)". A dry-run cancel on Trade's open orders is prefixed "Simulated:". The quote banners were already titled "Simulated …".

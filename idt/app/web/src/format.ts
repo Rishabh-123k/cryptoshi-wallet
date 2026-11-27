@@ -263,3 +263,20 @@ export function orderStockGroups<G extends { underlying: string; price: string |
 export function isSimulatedOrderId(id: string | null | undefined): boolean {
   return typeof id === "string" && id.startsWith("dryrun-");
 }
+
+/** The contract whose strike sits closest to spot (ties go to the lower strike); null when there's nothing to show. */
+export function nearestContract<C extends { strike: number }>(contracts: readonly C[] | undefined, spot: number | null | undefined): C | null {
+  if (!contracts?.length || spot === null || spot === undefined || !Number.isFinite(spot)) return null;
+  let best = contracts[0]!;
+  for (const c of contracts) {
+    const d = Math.abs(c.strike - spot);
+    const bd = Math.abs(best.strike - spot);
+    if (d < bd || (d === bd && c.strike < best.strike)) best = c;
+  }
+  return best;
+}
+
+/** "Fri, Nov 30" in New York time, for a resolution timestamp. */
+export function resolvesLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" });
+}
