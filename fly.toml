@@ -1,0 +1,42 @@
+# cryptoshi on Fly.io: one machine runs the Node server and the Python engine (see Dockerfile, deploy/start.sh).
+# Secrets (DATABASE_URL, SESSION_SECRET, WALLET_SIGNER_KEY, TM_API_KEY_JSON, DEMO_*) are Fly secrets, never here.
+# See DEPLOY.md. Change `app` (and APP_URL) if the name is taken.
+app = "cryptoshi"
+primary_region = "iad"          # Ashburn, next to Supabase us-east-1
+kill_signal = "SIGTERM"
+kill_timeout = "10s"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # The public demo is simulated. deploy/start.sh refuses to boot with DRY_RUN=false.
+  DRY_RUN = "true"
+  API_PORT = "4747"
+  IDT_ENGINE_URL = "http://127.0.0.1:8787"
+  APP_URL = "https://cryptoshi.fly.dev"
+  MAX_ORDER_USD = "10"
+  MAX_TOTAL_USD = "50"
+  IDT_STORE = "auto"
+
+[http_service]
+  internal_port = 4747          # = API_PORT
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1      # keeps SSE price streams and quotes warm
+  [http_service.concurrency]
+    type = "connections"        # SSE streams are long-lived connections
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "60s"        # loads the True Markets catalog before listening
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

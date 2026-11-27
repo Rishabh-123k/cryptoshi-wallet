@@ -1,0 +1,26 @@
+# Build context is the repo root. Nothing secret or local goes into the image.
+**/.env
+**/.env.*
+!**/.env.example
+**/.secrets
+**/data
+**/*.sqlite
+**/*.sqlite-*
+**/*.pem
+**/*-api-key*.json
+**/node_modules
+**/.venv
+**/dist
+**/__pycache__
+**/.pytest_cache
+.git
+.idea
+.claude
+idt/fixtures
+idt/tests
+idt/docs
+idt/app/prompts
+idt/app/designs
+idt/app/specs
+**/*.test.ts
+**/testdata

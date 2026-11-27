@@ -3,6 +3,27 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:17 — deploy-agent — feat(deploy): one-machine Fly.io deployment (Node server and engine) with DEPLOY.md
+- `Dockerfile` (new, repo root, build context is the repo):
+  - Multi-stage: the Vite web build; `npm ci --omit=dev`; the engine venv at `/opt/venv` from `idt/requirements.txt`.
+  - The runtime is `python:3.13-slim` plus the Node 24 binary and npm (so `npm run demo:seed`/`db:migrate` work over `fly ssh`).
+  - Runs as non-root uid 10001. Only `idt/data` and `idt/app/data` are writable scratch.
+- `.dockerignore` (new): excludes `.env*`, `.secrets`, `data`, `*.sqlite`, key JSONs, `node_modules`, `.venv`, `.git`, `.claude`, fixtures, tests and testdata.
+- `deploy/start.sh` (new):
+  - Refuses `DRY_RUN=false` (opt-out only via `CRYPTOSHI_ALLOW_LIVE=i-understand-real-funds`).
+  - Fails fast, naming the missing ones, without `DATABASE_URL`, `SESSION_SECRET`, `WALLET_SIGNER_KEY` or `TM_API_KEY_JSON`, so no throwaway signer key or JSON store lands on the ephemeral disk.
+  - Writes the engine SDK's key file to a 0600 temp file from `TM_API_KEY_JSON`.
+  - Runs uvicorn on 127.0.0.1:8787 and the server, with `wait -n` and SIGTERM forwarding.
+  - Guards checked with `env -i` runs (DRY_RUN=False refused, missing secrets listed); `bash -n` clean. No bash 5 or Docker here, so the `wait -n` part was not run.
+- `fly.toml` (new): app `cryptoshi`, `iad`, `[env]` `DRY_RUN="true"`, `API_PORT`/`internal_port` 4747, `IDT_ENGINE_URL`, `APP_URL`, caps; `force_https`, `auto_stop_machines="stop"`, `min_machines_running=1`, connection concurrency for SSE, a `GET /api/health` check with 60 s grace; `shared-cpu-1x` with 1 GB; `kill_signal=SIGTERM`.
+- `DEPLOY.md` (new): the step-by-step:
+  - Warnings: the local app is LIVE and the deploy stays DRY_RUN.
+  - `flyctl` and `fly apps create`; every secret (required, demo, optional) and where its value comes from.
+  - Migrate and import; `fly deploy --ha=false`; `demo:seed` over `fly ssh`.
+  - The fund-or-empty decision for the reviewer wallet (no fabricated balances); a verify checklist; rollback.
+- `supabase/README.md`: mentions `TM_API_KEY_JSON` and links `DEPLOY.md`.
+- Tests: `npm run build` ok. npm test 355 passed, 1 skipped; typecheck clean; pytest 110 passed, 1 skipped. No image was built or deployed (no Docker or flyctl here).
+
 ## 2026-11-27 15:17 — deploy-agent — feat(web): "Reviewer demo" hint on the sign-in pages
 - `idt/app/web/src/components/AppShell.tsx`: `AuthLayout` renders `DemoLoginHint` under the form. The hint fetches `GET /api/demo-login` once and shows "Reviewer demo: email / password. Dry run is on, so trades are simulated." It renders nothing when the server returns `demo: null` (no `DEMO_EMAIL`/`DEMO_PASSWORD`, or DRY_RUN off). Only my hunks were staged: the mobile agent's AppShell work was already committed in `d690008`, and their other in-progress web files are untouched.
 - Tests: npm test 355 passed, 1 skipped; typecheck clean.

@@ -63,8 +63,8 @@ fly secrets set DATABASE_URL='…' SESSION_SECRET="$(cat idt/app/data/session-se
 ```
 
 - `WALLET_SIGNER_KEY` must be the key the existing customers' wallets were created with. If it's missing, a new key is generated and those wallets can no longer be signed for.
-- The True Markets API key is still read from the file at `TM_API_KEY_PATH`.
-- Keep `DRY_RUN` unset (on) for the public demo.
+- The True Markets API key can be passed as `TM_API_KEY_JSON` (the key file's content). Without it, it's read from the file at `TM_API_KEY_PATH`.
+- Keep `DRY_RUN` on for the public demo. The full Fly.io walkthrough is in [`DEPLOY.md`](../DEPLOY.md).
 
 ## Tests
 - `npm test` runs the Postgres customer store on pg-mem (in memory).
