@@ -325,3 +325,11 @@ export function ErrorState({
     </Banner>
   );
 }
+
+export function ProgressBar({ value, color }: { value: number; color?: string | null }) {
+  return (
+    <div className="h-1.5 w-full bg-line" role="progressbar" aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}>
+      <div className="h-full" style={{ width: `${value * 100}%`, background: color ?? "var(--color-up)" }} />
+    </div>
+  );
+}

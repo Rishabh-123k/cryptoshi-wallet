@@ -20,6 +20,18 @@ export interface Contact {
   updated_at: string;
 }
 
+export interface Jar {
+  id: string;
+  name: string;
+  emoji: string | null;
+  color: string | null;
+  target_cents: number | null;
+  target_date: string | null;
+  allocated_cents: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Customer {
   id: string;
   email: string;
@@ -32,6 +44,7 @@ export interface Customer {
   session_version?: number;
   watchlist?: WatchItem[];
   addressBook?: Contact[];
+  jars?: Jar[];
 }
 
 export const MAX_WATCHLIST = 100;
@@ -218,6 +231,43 @@ export function removeContact(id: string, contactId: string): boolean {
   const next = book.filter((c) => c.id !== contactId);
   if (next.length === book.length) return false;
   customer.addressBook = next;
+  persist();
+  return true;
+}
+
+export function jars(customer: Customer): Jar[] {
+  return customer.jars ?? [];
+}
+
+export function addJar(id: string, input: Omit<Jar, "id" | "created_at" | "updated_at">, max: number): Jar {
+  const customer = mustFind(id);
+  const list = jars(customer);
+  if (list.length >= max) throw new LimitReached("jars", max);
+  const now = new Date().toISOString();
+  const jar: Jar = { id: randomUUID(), ...input, created_at: now, updated_at: now };
+  customer.jars = [...list, jar];
+  persist();
+  return jar;
+}
+
+export function updateJar(id: string, jarId: string, patch: Partial<Omit<Jar, "id" | "created_at" | "updated_at">>): Jar | undefined {
+  const customer = mustFind(id);
+  const list = jars(customer);
+  const existing = list.find((j) => j.id === jarId);
+  if (!existing) return undefined;
+  const updated: Jar = { ...existing, ...patch, updated_at: new Date().toISOString() };
+  customer.jars = list.map((j) => (j.id === jarId ? updated : j));
+  persist();
+  return updated;
+}
+
+// Deleting a jar just drops its allocation, so the money is free cash again.
+export function removeJar(id: string, jarId: string): boolean {
+  const customer = mustFind(id);
+  const list = jars(customer);
+  const next = list.filter((j) => j.id !== jarId);
+  if (next.length === list.length) return false;
+  customer.jars = next;
   persist();
   return true;
 }

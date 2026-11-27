@@ -5,6 +5,8 @@ import type {
   CandleWindow,
   Contact,
   HistoryWindow,
+  Jar,
+  JarsSummary,
   Issuer,
   MarketDetail,
   OpenOrder,
@@ -269,4 +271,44 @@ const TRADE_ERRORS: Record<string, string> = {
 /** A short title for a trading error code; the server's message is always safe to show under it. */
 export function tradeErrorTitle(err: unknown): string | undefined {
   return err instanceof ApiError && err.code ? TRADE_ERRORS[err.code] : undefined;
+}
+
+export function useJars() {
+  return useQuery({
+    queryKey: ["jars"],
+    queryFn: () => api<JarsSummary>("/api/jars"),
+    refetchInterval: 30_000,
+    enabled: useWalletReady(),
+  });
+}
+
+export interface JarInput {
+  name?: string;
+  emoji?: string | null;
+  color?: string | null;
+  target_usd?: string | null;
+  target_date?: string | null;
+}
+
+function useJarMutation<V, R>(fn: (v: V) => Promise<R>) {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => queryClient.invalidateQueries({ queryKey: ["jars"] }) });
+}
+
+export function useCreateJar() {
+  return useJarMutation((body: JarInput & { name: string; initial_usd?: string }) => api<Jar>("/api/jars", { method: "POST", body }));
+}
+
+export function useUpdateJar() {
+  return useJarMutation(({ id, ...body }: JarInput & { id: string }) => api<Jar>(`/api/jars/${encodeURIComponent(id)}`, { method: "PATCH", body }));
+}
+
+export function useDeleteJar() {
+  return useJarMutation((id: string) => api(`/api/jars/${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
+export function useMoveJar() {
+  return useJarMutation(({ id, amount, direction }: { id: string; amount: string; direction: "in" | "out" }) =>
+    api<JarsSummary>(`/api/jars/${encodeURIComponent(id)}/move`, { method: "POST", body: { amount, direction } }),
+  );
 }

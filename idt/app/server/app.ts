@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { AssetCatalog } from "./assets.ts";
 import type { IdtClient } from "./idt.ts";
 import type { ResetNotifier } from "./password-reset.ts";
+import { jarRoutes } from "./routes/jars.ts";
 import { journalRoutes } from "./routes/journal.ts";
 import { ApiError, errorResponse } from "./http.ts";
 import type { PriceBook } from "./prices.ts";
@@ -41,6 +42,7 @@ export function createApp(deps: AppDeps) {
     .route("/api", transferRoutes(deps))
     .route("/api", idtRoutes())
     .route("/api", journalRoutes(deps))
+    .route("/api", jarRoutes(deps))
     .all("/api/*", () => {
       throw new ApiError(404, "not_found", "not found");
     });

@@ -20,6 +20,7 @@ const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
     label: null,
     items: [
       { to: "/", label: "Wallet", shortcut: "W" },
+      { to: "/jars", label: "Jars", shortcut: "R" },
       { to: "/markets", label: "Markets", shortcut: "M" },
       { to: "/trade", label: "Trade", shortcut: "T" },
       { to: "/send", label: "Send", shortcut: "D" },

@@ -280,3 +280,25 @@ export function nearestContract<C extends { strike: number }>(contracts: readonl
 export function resolvesLabel(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" });
 }
+
+/**
+ * How much of a buy would come out of jar money. Cash on the ticket's chain is spent, and only free cash (total USDC
+ * minus jar allocations) is "yours to trade"; anything beyond it on this chain dips into jars.
+ */
+export function jarDip({ amountUsd, chainCashUsd, freeCashUsd }: { amountUsd: number; chainCashUsd: number; freeCashUsd: number }): number {
+  if (!(amountUsd > 0)) return 0;
+  const freeOnChain = Math.max(0, Math.min(chainCashUsd, freeCashUsd));
+  const spend = Math.min(amountUsd, Math.max(0, chainCashUsd));
+  return Math.max(0, Math.ceil((spend - freeOnChain) * 100 - 1e-6) / 100);
+}
+
+/** Cash on one chain that's free to trade: never more than the wallet's free cash overall. */
+export function freeCashOnChain(chainCashUsd: number, freeCashUsd: number | null): number {
+  return freeCashUsd === null ? chainCashUsd : Math.max(0, Math.min(chainCashUsd, freeCashUsd));
+}
+
+/** Progress toward a jar's target, 0–1; null without a target. */
+export function jarProgress(allocatedUsd: string, targetUsd: string | null): number | null {
+  if (!targetUsd || !(Number(targetUsd) > 0)) return null;
+  return Math.max(0, Math.min(1, Number(allocatedUsd) / Number(targetUsd)));
+}

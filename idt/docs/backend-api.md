@@ -364,3 +364,30 @@ Each row gains:
 
 - A view resolves against TM spot at `resolves_at`. A close exactly at the strike counts as not above.
 - For rows without a ladder snapshot (stocks), `venue`, `resolution_at`, `snapshot_taken_at` and `thesis` are `null`.
+
+
+---
+
+## Jars (auth)
+
+A jar is a named pot of cash set aside from the wallet's USDC. It is a **ledger allocation** stored on the customer record (`jars[]`, the same atomic JSON write as the watchlist): nothing moves on-chain. Cash is the spendable (`available`) USDC across all chains, from `balances`.
+
+| Route | Body | Response |
+|---|---|---|
+| `GET /api/jars` | n/a | `Summary` |
+| `POST /api/jars` | `{ name, emoji?, color? ("#rrggbb"), target_usd?, target_date? ("YYYY-MM-DD"), initial_usd? }` | `201 Jar`; `422 insufficient_cash` if `initial_usd` exceeds free cash; at most 20 jars (`400 limit_reached`) |
+| `PATCH /api/jars/:id` | any subset of the create fields except `initial_usd`; `null` clears a target | `Jar`, or `404` |
+| `DELETE /api/jars/:id` | n/a | `204`. The allocation is dropped, so the money is free cash again. |
+| `POST /api/jars/:id/move` | `{ amount, direction: "in" \| "out" }` | `Summary`; `422 insufficient_cash` (in) or `422 insufficient_jar` (out) |
+
+Amounts are dollar strings with at most 2 decimals; they are stored as integer cents. Schemas live in `shared/validation.ts`.
+
+```json
+Summary = { "cash_usd": "100.00", "allocated_usd": "30.00", "available_usd": "70.00", "over_allocated_usd": "0.00", "jars": [Jar] }
+Jar     = { "id", "name", "emoji", "color", "target_usd": "500.00" | null, "target_date": "2026-12-20" | null,
+            "allocated_usd": "30.00", "covered_usd": "30.00", "created_at", "updated_at" }
+```
+
+**Invariant:** putting money into a jar (create with `initial_usd`, or `move in`) is refused when total allocations would exceed cash.
+
+**When cash later drops below what's allocated** (a trade or send spent it), allocations are **not** shrunk: silently rewriting someone's savings goals is worse than showing the gap. Instead the summary reports `over_allocated_usd > 0`, and each jar's `covered_usd` is its proportional share of the cash that's left. The UI shows a warning and moving money **out** of a jar always works. Trade tickets treat only `available_usd` as free cash, and warn (without blocking) when a buy would use jar money.

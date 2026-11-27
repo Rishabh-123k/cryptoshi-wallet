@@ -6,6 +6,7 @@ import { useTradeGuard } from "../idt.ts";
 import { orderErrorView, quickTradeKey, sellChips, useOrderTicket, type Side } from "../orderTicket.ts";
 import type { BalanceItem, CatalogListing } from "../types.ts";
 import { OddsStrip } from "./OddsStrip.tsx";
+import { JarDipWarning, useFreeCash } from "./JarDip.tsx";
 import { AssetTile, Badge, Banner, Button, DetailRow, Drawer, Label, SettlementNotice, Spinner, TextButton } from "./ui.tsx";
 
 export function OrderError({ err, onRetry }: { err: Error; onRetry: () => void }) {
@@ -145,6 +146,8 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
   const dryRun = guard.data?.dry_run ?? true;
   const overCap = buy && guard.data !== undefined && Number(amount) > guard.data.max_order_usd;
   const usdEstimate = !buy && listing.price && Number(amount) > 0 ? Number(amount) * Number(listing.price) : null;
+  const chainCash = cash ? Number(cash.available) : null;
+  const { free: freeCash, inJars } = useFreeCash(chainCash);
 
   return (
     <div className="flex flex-col gap-4">
@@ -186,8 +189,8 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
         </span>
         <span className="text-xs text-muted">
           {buy
-            ? cash
-              ? `${usd(cash.available)} cash on ${chainName(listing.chain)}`
+            ? freeCash !== null
+              ? `${usd(freeCash)} cash available on ${chainName(listing.chain)}${inJars > 0 ? ` · excludes ${usd(inJars)} in jars` : ""}`
               : "—"
             : `${tokenAmount(heldQty ?? "0", listing.symbol)} available${usdEstimate !== null ? ` · ≈ ${usd(usdEstimate)}` : ""}`}
         </span>
@@ -217,6 +220,7 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
       </span>
 
       {overCap && <span className="text-center text-xs text-amber">Over the {usd(guard.data!.max_order_usd)} per-order cap.</span>}
+      {buy && chainCash !== null && <JarDipWarning amountUsd={Number(settled) || 0} chainCashUsd={chainCash} disabled={flow !== null} />}
       {quote.data?.simulated && (
         <Banner title={quote.data.simulated.code === "country_restricted" ? "Simulated: restricted in this country" : "Simulated quote (dry run)"}>
           {quote.data.simulated.reason} Priced from {quote.data.simulated.source}. Nothing can be signed from it.

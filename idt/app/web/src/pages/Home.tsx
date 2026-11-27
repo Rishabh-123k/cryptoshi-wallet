@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { TradeButtons, useRowTradeKeys } from "../components/QuickTrade.tsx";
-import { useAssets, useMe, usePortfolio, usePortfolioHistory, useTransactions } from "../api.ts";
+import { useAssets, useJars, useMe, usePortfolio, usePortfolioHistory, useTransactions } from "../api.ts";
 import { TimeSeriesChart } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
 import type { HistoryWindow } from "../types.ts";
 import { Page } from "../components/AppShell.tsx";
-import { AssetTile, Banner, ButtonLink, Card, GridHorizon, Label, Mono, PriceChange, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
-import { chainName, describeTransaction, holdings, type Holding, percent, relativeTime, signedUsd, tokenAmount, toRatio, usd } from "../format.ts";
+import { ProgressBar, AssetTile, Banner, ButtonLink, Card, GridHorizon, Label, Mono, PriceChange, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
+import { chainName, describeTransaction, holdings, jarProgress, type Holding, percent, relativeTime, signedUsd, tokenAmount, toRatio, usd } from "../format.ts";
 
 function greeting(hour = new Date().getHours()): string {
   if (hour < 12) return "Good morning";
@@ -50,6 +50,44 @@ function PnlCard() {
         Today's holdings revalued along each asset's price history (stables at $1). Trades and deposits aren't replayed.
         {h && h.unpriced.length > 0 && ` Unpriced: ${h.unpriced.join(", ")}.`}
       </span>
+    </Card>
+  );
+}
+
+function JarsStrip() {
+  const jars = useJars();
+  const list = jars.data?.jars ?? [];
+  if (jars.isError) return null;
+  return (
+    <Card className="flex flex-col gap-3 px-[26px] py-[18px]">
+      <div className="flex items-baseline justify-between">
+        <h2 className="m-0 text-[17px] font-bold">Jars</h2>
+        <Link to="/jars" className="text-sm">
+          {list.length ? "View all" : "Create a jar"}
+        </Link>
+      </div>
+      {list.length === 0 ? (
+        <span className="text-sm text-muted">Set cash aside for a goal. It stays in your wallet, out of your trading cash.</span>
+      ) : (
+        <div className="grid grid-cols-4 gap-3">
+          {list.slice(0, 4).map((j) => {
+            const p = jarProgress(j.allocated_usd, j.target_usd);
+            return (
+              <Link key={j.id} to="/jars" className="flex flex-col gap-2 border border-edge bg-raised p-3 text-text no-underline hover:bg-hover">
+                <span className="flex items-center gap-2 text-sm font-bold">
+                  <span aria-hidden>{j.emoji || "🫙"}</span>
+                  <span className="truncate">{j.name}</span>
+                </span>
+                <Mono className="text-[15px]">
+                  {usd(j.allocated_usd)}
+                  {j.target_usd && <span className="text-xs text-muted"> / {usd(j.target_usd)}</span>}
+                </Mono>
+                {p !== null && <ProgressBar value={p} color={j.color} />}
+              </Link>
+            );
+          })}
+        </div>
+      )}
     </Card>
   );
 }
@@ -103,6 +141,11 @@ export function Home() {
     .sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
   const unpricedTotal = rows.reduce((sum, h) => sum + (h.value ?? 0), 0);
   const total = priced ? Number(priced.total_usd) : unpriced ? unpricedTotal : null;
+  const jars = useJars();
+  const cashValue = rows.filter((r) => r.cash).reduce((sum, r) => sum + (r.value ?? Number(r.total)), 0);
+  const inJars = jars.data ? Number(jars.data.allocated_usd) : 0;
+  const freeCash = jars.data ? Number(jars.data.available_usd) : cashValue;
+  const invested = total === null ? null : Math.max(0, total - cashValue);
 
   return (
     <Page title={greeting()} subtitle="Here is where your money stands.">
@@ -115,7 +158,8 @@ export function Home() {
       {portfolio.error && <Banner tone="error">{portfolio.error.message}</Banner>}
 
       <div className="grid grid-cols-[2fr_1fr] gap-5">
-        <Card className="relative flex h-[190px] flex-col gap-2 overflow-hidden p-7">
+        <Card className="flex flex-col overflow-hidden">
+          <div className="relative flex h-[190px] flex-col gap-2 p-7">
           <GridHorizon />
           <span className="relative">
             <Label>Total balance</Label>
@@ -126,8 +170,23 @@ export function Home() {
               {signedUsd(priced.change_24h_usd)} ({percent(toRatio(priced.change_24h_pct, 100))}) today
             </Mono>
           )}
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-edge px-7 py-3 text-[13px] text-muted">
+            <span>
+              Invested <Mono className="text-text">{usd(invested)}</Mono>
+            </span>
+            <span>
+              Cash available <Mono className="text-text">{usd(freeCash)}</Mono>
+            </span>
+            <span>
+              In jars{" "}
+              <Link to="/jars" className="font-mono">
+                {usd(inJars)}
+              </Link>
+            </span>
+          </div>
         </Card>
-        <Card className="grid h-[190px] grid-cols-2 content-center gap-2.5 p-[22px]">
+        <Card className="grid grid-cols-2 content-center gap-2.5 p-[22px]">
           <ButtonLink to="/trade">Buy</ButtonLink>
           <ButtonLink to="/trade?side=sell" variant="secondary">
             Sell
@@ -141,6 +200,7 @@ export function Home() {
         </Card>
       </div>
 
+      {ready && <JarsStrip />}
       {ready && <PnlCard />}
 
       <div className="grid flex-1 grid-cols-[2fr_1fr] gap-5">

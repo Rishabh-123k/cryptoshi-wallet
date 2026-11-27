@@ -9,6 +9,7 @@ import { AddFunds } from "./pages/AddFunds.tsx";
 import { AssetDetail } from "./pages/AssetDetail.tsx";
 import { MarketsBrowse } from "./pages/Browse.tsx";
 import { Home } from "./pages/Home.tsx";
+import { Jars } from "./pages/Jars.tsx";
 import { Journal } from "./pages/Journal.tsx";
 import { Markets } from "./pages/Markets.tsx";
 import { ForgotPassword, ResetPassword } from "./pages/PasswordReset.tsx";
@@ -52,6 +53,7 @@ createRoot(document.getElementById("root")!).render(
             <Route path="/predictions/ask" element={<Moved to="/predictions" keepSearch={false} />} />
             <Route path="/shifts" element={<Moved to="/predictions" keepSearch={false} />} />
             <Route path="/ask" element={<Moved to="/predictions" keepSearch={false} />} />
+            <Route path="/jars" element={<Jars />} />
             <Route path="/markets" element={<MarketsBrowse />} />
             <Route path="/asset/:symbol" element={<AssetDetail />} />
             <Route path="/journal" element={<Journal />} />

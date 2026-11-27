@@ -1398,6 +1398,102 @@ describe("wallet additions", () => {
   });
 });
 
+describe("jars", () => {
+  let cookie: string;
+
+  beforeEach(async () => {
+    freshApp();
+    ({ cookie } = await signUp());
+    // $100 of USDC split across Solana and Base, plus a non-cash token that must not count.
+    gateway.balances.mockResolvedValue({
+      data: [
+        { symbol: "USDC", chain: "solana", total: "60", available: "60", stable: true },
+        { symbol: "USDC", chain: "base", total: "40", available: "40", stable: true },
+        { symbol: "SOL", chain: "solana", total: "3", available: "3", stable: false },
+      ],
+    } as unknown as Awaited<ReturnType<Gateway["balances"]>>);
+  });
+
+  function send(method: string, path: string, body?: unknown) {
+    return app.request(path, {
+      method,
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  interface Summary {
+    cash_usd: string;
+    allocated_usd: string;
+    available_usd: string;
+    over_allocated_usd: string;
+    jars: { id: string; name: string; allocated_usd: string; covered_usd: string; target_usd: string | null }[];
+  }
+
+  it("creates a jar, moves cash in and out, and reports what's free", async () => {
+    const created = await send("POST", "/api/jars", { name: "Holiday", emoji: "🏖", target_usd: "500", target_date: "2026-12-20", initial_usd: "25" });
+    expect(created.status).toBe(201);
+    const jar = (await created.json()) as { id: string; allocated_usd: string; target_usd: string };
+    expect(jar).toMatchObject({ allocated_usd: "25.00", target_usd: "500.00" });
+
+    const moved = (await (await send("POST", `/api/jars/${jar.id}/move`, { amount: "10.5", direction: "in" })).json()) as Summary;
+    expect(moved).toMatchObject({ cash_usd: "100.00", allocated_usd: "35.50", available_usd: "64.50", over_allocated_usd: "0.00" });
+
+    const out = (await (await send("POST", `/api/jars/${jar.id}/move`, { amount: "5.50", direction: "out" })).json()) as Summary;
+    expect(out.jars[0]!.allocated_usd).toBe("30.00");
+
+    const list = (await (await get("/api/jars", cookie)).json()) as Summary;
+    expect(list).toMatchObject({ allocated_usd: "30.00", available_usd: "70.00" });
+  });
+
+  it("never lets allocations exceed the USDC cash across chains", async () => {
+    const tooBig = await send("POST", "/api/jars", { name: "Car", initial_usd: "100.01" });
+    expect(tooBig.status).toBe(422);
+    expect(await tooBig.json()).toMatchObject({ code: "insufficient_cash" });
+
+    const a = (await (await send("POST", "/api/jars", { name: "A", initial_usd: "80" })).json()) as { id: string };
+    const b = (await (await send("POST", "/api/jars", { name: "B" })).json()) as { id: string };
+    const over = await send("POST", `/api/jars/${b.id}/move`, { amount: "20.01", direction: "in" });
+    expect(over.status).toBe(422);
+    expect((await send("POST", `/api/jars/${b.id}/move`, { amount: "20", direction: "in" })).status).toBe(200);
+    const drain = await send("POST", `/api/jars/${a.id}/move`, { amount: "80.01", direction: "out" });
+    expect(drain.status).toBe(422);
+    expect(await drain.json()).toMatchObject({ code: "insufficient_jar" });
+  });
+
+  it("flags jars as over-allocated when cash later drops, without shrinking them", async () => {
+    const jar = (await (await send("POST", "/api/jars", { name: "Rent", initial_usd: "80" })).json()) as { id: string };
+    gateway.balances.mockResolvedValue({
+      data: [{ symbol: "USDC", chain: "solana", total: "40", available: "40", stable: true }],
+    } as unknown as Awaited<ReturnType<Gateway["balances"]>>);
+
+    const list = (await (await get("/api/jars", cookie)).json()) as Summary;
+    expect(list).toMatchObject({ cash_usd: "40.00", allocated_usd: "80.00", available_usd: "0.00", over_allocated_usd: "40.00" });
+    expect(list.jars[0]).toMatchObject({ allocated_usd: "80.00", covered_usd: "40.00" });
+    // Moving out always works, even while over-allocated.
+    expect((await send("POST", `/api/jars/${jar.id}/move`, { amount: "50", direction: "out" })).status).toBe(200);
+  });
+
+  it("edits, validates and deletes jars", async () => {
+    const jar = (await (await send("POST", "/api/jars", { name: "Gifts", initial_usd: "10" })).json()) as { id: string };
+
+    const renamed = await send("PATCH", `/api/jars/${jar.id}`, { name: "Presents", target_usd: null, color: "#2bd68e" });
+    expect(await renamed.json()).toMatchObject({ name: "Presents", target_usd: null, color: "#2bd68e" });
+    expect((await send("PATCH", `/api/jars/${jar.id}`, {})).status).toBe(400);
+    expect((await send("POST", "/api/jars", { name: "" })).status).toBe(400);
+    expect((await send("POST", "/api/jars", { name: "X", initial_usd: "1.234" })).status).toBe(400);
+    expect((await send("POST", `/api/jars/${jar.id}/move`, { amount: "0", direction: "in" })).status).toBe(400);
+
+    expect((await send("DELETE", `/api/jars/${jar.id}`)).status).toBe(204);
+    expect((await send("DELETE", `/api/jars/${jar.id}`)).status).toBe(404);
+    expect(await (await get("/api/jars", cookie)).json()).toMatchObject({ allocated_usd: "0.00", available_usd: "100.00", jars: [] });
+  });
+
+  it("requires a signed-in customer", async () => {
+    expect((await get("/api/jars")).status).toBe(401);
+  });
+});
+
 describe("password change", () => {
   beforeEach(freshApp);
 

@@ -3,6 +3,21 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 22:58 — frontend-agent — feat: Jars, named pots of cash set aside from the wallet's USDC (ledger only)
+- `idt/app/shared/validation.ts`: zod schemas `jarCreateSchema`, `jarPatchSchema`, `jarMoveSchema` (dollar amounts with at most 2 decimals, more than 0; hex colour; ISO date). Also `toCents`/`centsToUsd`, `jarTotals` and `MAX_JARS` (20).
+- `idt/app/server/customers.ts`: `jars[]` on the customer record (amounts in integer cents), with `addJar`, `updateJar` and `removeJar`, using the same atomic JSON write as the watchlist and address book.
+- `idt/app/server/routes/jars.ts` (new) and `app.ts`: `GET/POST /jars`, `PATCH/DELETE /jars/:id`, `POST /jars/:id/move {amount, direction}`.
+  - Cash is the spendable USDC summed across chains, from `balances`. Allocations may never exceed it when money goes in (`422 insufficient_cash`); moving out more than a jar holds returns `422 insufficient_jar`.
+  - **Over-allocation policy:** when cash later drops below the allocations, jars are not shrunk. The summary flags `over_allocated_usd`, and each jar reports `covered_usd` (its proportional share of the cash left). Documented in `idt/docs/backend-api.md` ("Jars").
+- Web:
+  - `types.ts`, `api.ts`: `useJars`, `useCreateJar`, `useUpdateJar`, `useDeleteJar`, `useMoveJar`.
+  - `pages/Jars.tsx` (new, `/jars`, nav "Jars" [R] after Wallet): a summary (cash, in jars, free to trade); a create form (emoji, name, target, date, put in now); jar cards with a progress bar, +$10/+$25/+$50, move out (an amount, or all), edit and delete; and an over-allocation banner. `ProgressBar` lives in `components/ui.tsx`.
+  - `pages/Home.tsx`: a cash split under the total (Invested · Cash available · In jars) and a compact Jars strip with View all / Create a jar.
+  - `components/JarDip.tsx` (new): `useFreeCash` and `JarDipWarning`. In QuickTrade and on the Trade page (ticket and sidebar), "cash available" excludes jar money. A buy that would dip into jars shows "This uses $X from your jars" and offers "Take $X from <jar>", which moves it out of the fullest jar first. The buy is never blocked.
+  - `format.ts`: `jarDip`, `freeCashOnChain`, `jarProgress`.
+- Tests: `server/routes/routes.test.ts` "jars" (5: create/move/summary, the cash invariant across chains, over-allocation flagged and not shrunk, edit/validate/delete, auth) and `web/src/jars.test.ts` (new: cents math, totals, schemas, free cash, dip, progress). npm test 273/273 (20 files), typecheck clean.
+- Checked visually on / and /jars with the navigation-only screenshot script. No jar was created and nothing was traded against the live server.
+
 ## 2026-11-26 22:58 — frontend-agent — fix(web): asset Overview layout and odds strip on one line
 - `idt/app/web/src/pages/AssetDetail.tsx`:
   - The Overview grid uses `minmax(0, …)` columns, so the right column no longer overflows the page.

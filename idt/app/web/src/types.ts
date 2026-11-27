@@ -276,3 +276,25 @@ export type CancelResult =
   | { order_id: string; status: "dry_run"; needs_signature: false; message: string }
   | { order_id: string; status: "cancel_requested"; needs_signature: false }
   | { order_id: string; status: "awaiting_signature"; needs_signature: true; confirm: { token: string; expires_at: string } };
+
+export interface Jar {
+  id: string;
+  name: string;
+  emoji: string | null;
+  color: string | null;
+  target_usd: string | null;
+  target_date: string | null;
+  allocated_usd: string;
+  // Its share of the cash that's left when cash has dropped below what's allocated.
+  covered_usd: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface JarsSummary {
+  cash_usd: string;
+  allocated_usd: string;
+  available_usd: string;
+  over_allocated_usd: string;
+  jars: Jar[];
+}

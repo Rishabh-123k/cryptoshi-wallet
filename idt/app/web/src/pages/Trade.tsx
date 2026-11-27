@@ -31,6 +31,7 @@ import { chainName, issuerLabel, fractionOf, holdings, relativeTime, sanitizeDec
 import { useDebounced, useNow } from "../hooks.ts";
 import { snapshotAttachment, useOrderTicket, type Side } from "../orderTicket.ts";
 import { OrderError } from "../components/QuickTrade.tsx";
+import { JarDipWarning, useFreeCash } from "../components/JarDip.tsx";
 import type { AssetRow, CancelResult, CatalogListing, OpenOrder } from "../types.ts";
 import {
   EVIDENCE_ASSET,
@@ -418,7 +419,10 @@ function Ticket({
   const status = settlement.data?.status;
 
   const buy = side === "buy";
-  const available = buy ? cash?.available : position?.available;
+  const chainCash = cash ? Number(cash.available) : null;
+  const { free: freeCash, inJars } = useFreeCash(chainCash);
+  // A buy's "available" is free cash: USDC on this chain minus what's set aside in jars.
+  const available = buy ? (freeCash === null ? cash?.available : freeCash.toFixed(2)) : position?.available;
   const decimals = buy ? 2 : (position?.decimals ?? 6);
 
   return (
@@ -456,7 +460,11 @@ function Ticket({
           {!buy && <span className="text-2xl text-muted">{token.symbol}</span>}
         </span>
         <span className="text-sm text-muted">
-          {available === undefined ? "—" : buy ? `${usd(available)} cash available` : `${tokenAmount(available, token.symbol)} available`}
+          {available === undefined
+            ? "—"
+            : buy
+              ? `${usd(available)} cash available${inJars > 0 ? ` · excludes ${usd(inJars)} in jars` : ""}`
+              : `${tokenAmount(available, token.symbol)} available`}
         </span>
       </label>
 
@@ -498,6 +506,7 @@ function Ticket({
         </p>
       </div>
 
+      {buy && chainCash !== null && <JarDipWarning amountUsd={Number(settled) || 0} chainCashUsd={chainCash} disabled={flow !== null} />}
       {quote.data?.simulated && (
         <Banner title="Simulated quote (dry run)">
           True Markets can't fill this order from your wallet ({quote.data.simulated.reason}), so it's priced from{" "}
@@ -636,6 +645,7 @@ export function Trade() {
   const rows = holdings(portfolio.data, assets.data);
   const position = rows.find((h) => h.symbol === token?.symbol && h.chain === token.chain);
   const cash = rows.find((h) => h.cash && h.chain === token?.chain);
+  const sideFree = useFreeCash(cash ? Number(cash.available) : null);
 
   function select(next: { asset?: string; symbol?: string; side?: Side }) {
     const asset = next.asset ?? token?.asset_id ?? "";
@@ -710,7 +720,12 @@ export function Trade() {
               />
               <div className="flex flex-col gap-1">
                 <Label>Cash available</Label>
-                <Mono className="text-lg">{usd(cash?.available ?? 0)}</Mono>
+                <Mono className="text-lg">{usd(sideFree.free ?? cash?.available ?? 0)}</Mono>
+                {sideFree.inJars > 0 && (
+                  <Link to="/jars" className="text-xs text-muted">
+                    excludes {usd(sideFree.inJars)} in jars
+                  </Link>
+                )}
               </div>
             </Card>
           </div>
