@@ -203,6 +203,6 @@ export function marketRoutes({ gateway, assets, prices }: AppDeps) {
 
 // Watched symbols across every customer, for the batch price poller.
 export function pinnedPriceKeys(deps: Pick<AppDeps, "assets">) {
-  return () =>
-    allWatchedSymbols().map((symbol) => ({ symbol, economic_asset_id: deps.assets.bySymbol(symbol)[0]?.economic_asset_id ?? null }));
+  return async () =>
+    (await allWatchedSymbols()).map((symbol) => ({ symbol, economic_asset_id: deps.assets.bySymbol(symbol)[0]?.economic_asset_id ?? null }));
 }

@@ -67,7 +67,7 @@ const attempted = new Map<string, number>();
 let demandTimer: ReturnType<typeof setInterval> | undefined;
 type FetchBatch = (assets: MarketDataSelector, window?: string, resolution?: string) => Promise<BatchPriceHistoryResponse>;
 let batchFetcher: FetchBatch = priceHistoryBatch;
-let pinnedKeys: () => PriceKey[] = () => [];
+let pinnedKeys: () => PriceKey[] | Promise<PriceKey[]> = () => [];
 
 export function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -99,19 +99,26 @@ async function refreshBatch(keys: PriceKey[], fetchBatch: FetchBatch): Promise<v
   }
 }
 
-function wantedKeys(now = Date.now()): PriceKey[] {
+// Pinned keys may come from the database (the customer store), hence async.
+async function wantedKeys(now = Date.now()): Promise<PriceKey[]> {
   for (const [symbol, entry] of demand) if (entry.until < now) demand.delete(symbol);
   const keys = new Map([...demand.values()].map((e) => [e.key.symbol.toUpperCase(), e.key]));
-  for (const key of pinnedKeys()) keys.set(key.symbol.toUpperCase(), key);
+  let pinned: PriceKey[] = [];
+  try {
+    pinned = await pinnedKeys();
+  } catch (err) {
+    console.warn(`pinned price keys unavailable: ${errorMessage(err)}`);
+  }
+  for (const key of pinned) keys.set(key.symbol.toUpperCase(), key);
   return [...keys.values()];
 }
 
 export function startDemandPoller(
-  options: { intervalMs?: number; fetchBatch?: FetchBatch; pinned?: () => PriceKey[] } = {},
+  options: { intervalMs?: number; fetchBatch?: FetchBatch; pinned?: () => PriceKey[] | Promise<PriceKey[]> } = {},
 ): void {
   batchFetcher = options.fetchBatch ?? priceHistoryBatch;
   pinnedKeys = options.pinned ?? (() => []);
-  demandTimer = setInterval(() => void refreshBatch(wantedKeys(), batchFetcher), options.intervalMs ?? 20_000);
+  demandTimer = setInterval(() => void wantedKeys().then((keys) => refreshBatch(keys, batchFetcher)), options.intervalMs ?? 20_000);
   demandTimer.unref?.();
 }
 

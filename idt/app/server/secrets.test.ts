@@ -25,6 +25,15 @@ describe("persistentSecret", () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
+  it("prefers the env var named after the secret, without writing a file", async () => {
+    vi.stubEnv("SESSION_SECRET", "from-env");
+    const { persistentSecret } = await import("./secrets.ts");
+    const generate = vi.fn(() => "generated");
+
+    expect(persistentSecret("session-secret", generate)).toEqual({ value: "from-env", file: "$SESSION_SECRET", created: false });
+    expect(generate).not.toHaveBeenCalled();
+  });
+
   it("writes the secret readable by its owner only", async () => {
     const { persistentSecret } = await import("./secrets.ts");
 

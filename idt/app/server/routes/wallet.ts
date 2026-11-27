@@ -203,13 +203,13 @@ export function walletRoutes({ gateway, assets, prices }: AppDeps) {
       const { symbol } = await parseJson(c, watchBody);
       if (!assets.bySymbol(symbol).length) throw new ApiError(400, "invalid_argument", `symbol: ${symbol.toUpperCase()} is not listed`);
       try {
-        return c.json(addWatch(c.var.customer.id, symbol), 201);
+        return c.json(await addWatch(c.var.customer.id, symbol), 201);
       } catch (err) {
         return contactError(err);
       }
     })
-    .delete("/watchlist/:symbol", requireCustomer, (c) => {
-      if (!removeWatch(c.var.customer.id, c.req.param("symbol"))) throw new ApiError(404, "not_found", "not on the watchlist");
+    .delete("/watchlist/:symbol", requireCustomer, async (c) => {
+      if (!(await removeWatch(c.var.customer.id, c.req.param("symbol")))) throw new ApiError(404, "not_found", "not on the watchlist");
       return c.body(null, 204);
     })
     .get("/address-book", requireCustomer, (c) => c.json(addressBook(c.var.customer)))
@@ -217,7 +217,7 @@ export function walletRoutes({ gateway, assets, prices }: AppDeps) {
       const body = await parseJson(c, contactBody);
       checkAddress(body.chain_family, body.address);
       try {
-        return c.json(addContact(c.var.customer.id, body), 201);
+        return c.json(await addContact(c.var.customer.id, body), 201);
       } catch (err) {
         return contactError(err);
       }
@@ -228,13 +228,13 @@ export function walletRoutes({ gateway, assets, prices }: AppDeps) {
       if (!existing) throw new ApiError(404, "not_found", "no such contact");
       checkAddress(patch.chain_family ?? existing.chain_family, patch.address ?? existing.address);
       try {
-        return c.json(updateContact(c.var.customer.id, existing.id, patch));
+        return c.json(await updateContact(c.var.customer.id, existing.id, patch));
       } catch (err) {
         return contactError(err);
       }
     })
-    .delete("/address-book/:id", requireCustomer, (c) => {
-      if (!removeContact(c.var.customer.id, c.req.param("id"))) throw new ApiError(404, "not_found", "no such contact");
+    .delete("/address-book/:id", requireCustomer, async (c) => {
+      if (!(await removeContact(c.var.customer.id, c.req.param("id")))) throw new ApiError(404, "not_found", "no such contact");
       return c.body(null, 204);
     });
 }

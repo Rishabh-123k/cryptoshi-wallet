@@ -3,6 +3,22 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:08 — backend-agent — feat(db): customer store on Supabase Postgres when DATABASE_URL is set
+- `idt/app/server/customer-model.ts` (new): the Customer types, errors, password hashing and the async `CustomerStore` interface. Also the shared jar rules (`checkJarMove`, `checkInitialAllocation`) and new `InsufficientCash`/`InsufficientJar` errors.
+- `server/customers-json.ts` (new): the existing JSON-file store (atomic temp-file + rename) behind the interface. `server/customers-pg.ts` (new): the Postgres store.
+  - Every write is one transaction that locks the customer row (`SELECT … FOR UPDATE`), so caps, duplicate checks and the jar cash rule are atomic.
+  - Reset-link hashes live in `password_resets`, and a link is consumed with one `DELETE … RETURNING`.
+- `server/customers.ts`: picks Postgres when `DATABASE_URL` is set, otherwise the JSON file. Every function is now async; the callers were converted (`session.ts`, `routes/auth.ts`, `routes/wallet.ts`, `routes/markets.ts`, `prices.ts`, which now accepts async pinned keys).
+- `routes/jars.ts`: create-with-money and move now check cash inside the store's atomic step (`addJar(…, cash)`, `moveJar`) instead of read-check-write in the route. After a write it re-reads the jar list. Responses and error codes are unchanged.
+- `server/db.ts` (new): the `postgres` (porsager) connection, with prepared statements off (Supabase transaction pooler) and TLS unless local.
+- `server/db-tool.ts` (new), with `npm run db:migrate` and `npm run db:import`. The import copies `DATA_FILE` into Postgres, skips existing customers and prints counts only.
+- `server/env.ts`: optional `DATABASE_URL`. `server/secrets.ts`: `SESSION_SECRET`/`WALLET_SIGNER_KEY` env vars override the generated files (for Fly.io). Secrets never go in the database.
+- `password-reset.ts`: exports its TTLs and digest for the Postgres store.
+- `supabase/migrations/0001_init.sql` (new): the whole schema, customer plus engine tables, idempotent. RLS is on for all 12 tables with no policies, and anon/authenticated lose their grants.
+- `package.json`: `postgres` ^3.4.9 (3.x, which pg-mem supports) and dev `pg-mem`. `vitest.config.ts`: blank `DATABASE_URL`, so tests never use a real database.
+- Tests: `customers-pg.test.ts` (new) runs one behaviour suite on both stores (JSON, and Postgres on pg-mem). It covers accounts, watchlist, contacts, the jar ledger, concurrent jar moves, reset tokens, import idempotency, no plaintext stored, and RLS covering every table. A real-database case runs when `TEST_DATABASE_URL` is set. `customers.test.ts` is now async, and `secrets.test.ts` has an env override case. All 29 Node SQL statements and the migration also parse with libpg_query (pglast, run from the scratchpad).
+- npm test 344/344 (1 skipped: the real-database case), typecheck clean. No Docker or local Postgres was available, and no real database was contacted.
+
 ## 2026-11-27 15:06 — backend-agent — feat(events): live order, transfer and ramp status from True Markets SSE /v1/events
 - `idt/app/server/tm/client.ts`, `tm/gateway.ts`: `tmStream` can send the org token and extra headers; `streamEvents(signal, lastEventId)` opens `GET /v1/events` (org token, no on-behalf-of, which the stream refuses).
 - `server/events.ts` (new): an SSE frame parser (chunk-safe, CRLF, multi-line data, comments, retry), `parseAccountFrame` (typed order/transfer/ramp events, resets, heartbeats) and `AccountEventHub`: one upstream connection for all users, opened on the first subscriber, fanned out by `user_id`, resumed with Last-Event-ID, backing off to 5 min, reporting `unavailable` after 3 failures.

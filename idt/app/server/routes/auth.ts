@@ -1,9 +1,18 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import type { AppDeps } from "../app.ts";
-import { createCustomer, EmailTaken, findByEmail, findById, setGatewayUser, setPassword, verifyPassword, type Customer } from "../customers.ts";
+import {
+  createCustomer,
+  EmailTaken,
+  findByEmail,
+  findById,
+  resetTokens,
+  setGatewayUser,
+  setPassword,
+  verifyPassword,
+  type Customer,
+} from "../customers.ts";
 import { env } from "../env.ts";
-import { ResetTokens } from "../password-reset.ts";
 import { ApiError, parseJson } from "../http.ts";
 import { clearSession, requireCustomer, setSession, type AppEnv } from "../session.ts";
 import { TMError } from "../tm/errors.ts";
@@ -26,9 +35,9 @@ function profile(customer: Customer) {
   return { email: customer.email, wallets: customer.wallets, ready: customer.user_id !== null };
 }
 
-function openAccount(email: string, password: string): Customer {
+async function openAccount(email: string, password: string): Promise<Customer> {
   try {
-    return createCustomer(email, password);
+    return await createCustomer(email, password);
   } catch (err) {
     if (err instanceof EmailTaken) throw new ApiError(409, "already_exists", err.message);
     throw err;
@@ -36,12 +45,12 @@ function openAccount(email: string, password: string): Customer {
 }
 
 export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
-  const resets = new ResetTokens();
+  const resets = resetTokens();
   // Seating is idempotent on external_ref_id, so a failed attempt is finished by sending the same create again.
   async function seatGatewayUser(customer: Customer) {
     try {
       const user = await gateway.createOrganizationUser(customer.external_ref_id, signerPublicKeyCompressedHex);
-      return profile(setGatewayUser(customer.id, user));
+      return profile(await setGatewayUser(customer.id, user));
     } catch (err) {
       if (!(err instanceof TMError)) throw err;
       return { ...profile(customer), warning: err.message };
@@ -51,13 +60,13 @@ export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
   return new Hono<AppEnv>()
     .post("/signup", async (c) => {
       const { email, password } = await parseJson(c, signupBody);
-      const customer = openAccount(email, password);
+      const customer = await openAccount(email, password);
       await setSession(c, customer);
       return c.json(await seatGatewayUser(customer), 201);
     })
     .post("/login", async (c) => {
       const { email, password } = await parseJson(c, loginBody);
-      const customer = findByEmail(email);
+      const customer = await findByEmail(email);
       if (!customer || !verifyPassword(customer, password)) {
         throw new ApiError(401, "unauthenticated", "email or password is incorrect");
       }
@@ -66,8 +75,8 @@ export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
     })
     .post("/password/forgot", async (c) => {
       const { email } = await parseJson(c, forgotBody);
-      const customer = findByEmail(email);
-      const token = customer ? resets.issue(customer.id) : null;
+      const customer = await findByEmail(email);
+      const token = customer ? await resets.issue(customer.id) : null;
       if (customer && token) {
         notifyPasswordReset(customer.email, `${env.APP_URL}/reset-password?token=${encodeURIComponent(token)}`);
       }
@@ -75,9 +84,9 @@ export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
     })
     .post("/password/reset", async (c) => {
       const { token, password } = await parseJson(c, resetBody);
-      const id = resets.consume(token);
-      if (!id || !findById(id)) throw new ApiError(400, "invalid_argument", "this reset link is invalid or has expired", { code: "reset_invalid" });
-      const customer = setPassword(id, password);
+      const id = await resets.consume(token);
+      if (!id || !(await findById(id))) throw new ApiError(400, "invalid_argument", "this reset link is invalid or has expired", { code: "reset_invalid" });
+      const customer = await setPassword(id, password);
       await setSession(c, customer);
       return c.json(profile(customer));
     })
@@ -88,7 +97,7 @@ export function authRoutes({ gateway, notifyPasswordReset }: AppDeps) {
       if (!verifyPassword(c.var.customer, current_password)) {
         throw new ApiError(401, "unauthenticated", "current password is incorrect", { code: "wrong_password" });
       }
-      const customer = setPassword(c.var.customer.id, new_password);
+      const customer = await setPassword(c.var.customer.id, new_password);
       await setSession(c, customer);
       return c.json(profile(customer));
     })

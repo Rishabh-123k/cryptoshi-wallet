@@ -18,6 +18,11 @@ const schema = z.object({
     ),
   API_PORT: z.coerce.number().int().positive().default(4747),
   DATA_FILE: z.string().default("data/customers.json"),
+  // Set it to keep customers in Postgres (Supabase) instead of DATA_FILE. Never logged.
+  DATABASE_URL: z
+    .string()
+    .regex(/^postgres(ql)?:\/\//, "must be a postgres:// or postgresql:// connection string")
+    .optional(),
   IDT_ENGINE_URL: z.string().url().default("http://127.0.0.1:8787"),
   // Where reset links point; the web app in dev.
   APP_URL: z.string().url().default("http://localhost:5173"),

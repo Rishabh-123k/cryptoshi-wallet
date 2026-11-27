@@ -20,12 +20,12 @@ export function setSession(c: Context, customer: Customer): Promise<void> {
   return setSignedCookie(c, COOKIE, `${customer.id}.${sessionVersion(customer)}`, SESSION_SECRET, COOKIE_OPTIONS);
 }
 
-function customerFromCookie(value: string | false | undefined): Customer | undefined {
+async function customerFromCookie(value: string | false | undefined): Promise<Customer | undefined> {
   if (!value) return undefined;
   const dot = value.lastIndexOf(".");
   // Cookies issued before versioning carry a bare id and count as version 0.
   const [id, version] = dot === -1 ? [value, 0] : [value.slice(0, dot), Number(value.slice(dot + 1))];
-  const customer = findById(id);
+  const customer = await findById(id);
   return customer && sessionVersion(customer) === version ? customer : undefined;
 }
 
@@ -34,7 +34,7 @@ export function clearSession(c: Context): void {
 }
 
 export const requireCustomer = createMiddleware<AppEnv>(async (c, next) => {
-  const customer = customerFromCookie(await getSignedCookie(c, SESSION_SECRET, COOKIE));
+  const customer = await customerFromCookie(await getSignedCookie(c, SESSION_SECRET, COOKIE));
   if (!customer) throw new ApiError(401, "unauthenticated", "sign in");
   c.set("customer", customer);
   await next();

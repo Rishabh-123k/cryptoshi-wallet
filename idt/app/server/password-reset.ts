@@ -1,17 +1,18 @@
 import { createHash, randomBytes } from "node:crypto";
 
-const TTL_MS = 15 * 60_000;
+export const TTL_MS = 15 * 60_000;
 // One link per account per window, so the endpoint can't be used to flood the terminal.
-const REISSUE_AFTER_MS = 30_000;
+export const REISSUE_AFTER_MS = 30_000;
 
 interface Pending {
   customerId: string;
   issuedAt: number;
 }
 
-const digest = (token: string) => createHash("sha256").update(token).digest("hex");
+export const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
 // In-process and hashed: a restart invalidates outstanding links, and the store never holds a usable token.
+// The Postgres customer store keeps the same hashes in password_resets instead (customers-pg.ts).
 export class ResetTokens {
   readonly #byHash = new Map<string, Pending>();
 

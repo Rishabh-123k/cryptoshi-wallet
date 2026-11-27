@@ -11,7 +11,19 @@ import {
   type JarTotals,
 } from "../../shared/validation.ts";
 import type { AppDeps } from "../app.ts";
-import { addJar, jars, LimitReached, removeJar, updateJar, type Customer, type Jar } from "../customers.ts";
+import {
+  addJar,
+  findById,
+  InsufficientCash,
+  InsufficientJar,
+  jars,
+  LimitReached,
+  moveJar,
+  removeJar,
+  updateJar,
+  type Customer,
+  type Jar,
+} from "../customers.ts";
 import { ApiError, parseJson } from "../http.ts";
 import { gatewayUserId, requireCustomer, type AppEnv } from "../session.ts";
 
@@ -73,19 +85,25 @@ export function jarRoutes({ gateway }: AppDeps) {
     );
   }
 
+  // The jar list after a write: the store's copy, not the one loaded with the session.
+  async function currentJars(customer: Customer): Promise<Jar[]> {
+    return jars((await findById(customer.id)) ?? customer);
+  }
+
+  function insufficientJar(jar: Jar): ApiError {
+    return new ApiError(422, "failed_precondition", `${jar.name} only holds $${centsToUsd(jar.allocated_cents)}`, { code: "insufficient_jar" });
+  }
+
   return new Hono<AppEnv>()
     .get("/jars", requireCustomer, async (c) => c.json(jarsSummary(jars(c.var.customer), await cashCents(c.var.customer))))
     .post("/jars", requireCustomer, async (c) => {
       const body = await parseJson(c, jarCreateSchema);
       const customer = c.var.customer;
       const initial = body.initial_usd ? toCents(body.initial_usd) : 0;
-      if (initial > 0) {
-        const cash = await cashCents(customer);
-        const totals = jarTotals(cash, jars(customer).map((j) => j.allocated_cents));
-        if (initial > totals.available_cents) throw insufficient(initial, totals.available_cents);
-      }
+      // The store re-checks the cash limit atomically with the insert.
+      const cash = initial > 0 ? await cashCents(customer) : undefined;
       try {
-        const jar = addJar(
+        const jar = await addJar(
           customer.id,
           {
             name: body.name,
@@ -96,9 +114,12 @@ export function jarRoutes({ gateway }: AppDeps) {
             allocated_cents: initial,
           },
           MAX_JARS,
+          cash,
         );
-        return c.json(jarView(jar, jarTotals(await cashCents(customer), jars(customer).map((j) => j.allocated_cents))), 201);
+        const list = await currentJars(customer);
+        return c.json(jarView(jar, jarTotals(await cashCents(customer), list.map((j) => j.allocated_cents))), 201);
       } catch (err) {
+        if (err instanceof InsufficientCash) throw insufficient(err.wantCents, err.availableCents);
         if (err instanceof LimitReached) throw new ApiError(400, "invalid_argument", err.message, { code: "limit_reached" });
         throw err;
       }
@@ -106,7 +127,7 @@ export function jarRoutes({ gateway }: AppDeps) {
     .patch("/jars/:id", requireCustomer, async (c) => {
       const patch = await parseJson(c, jarPatchSchema);
       const customer = c.var.customer;
-      const updated = updateJar(customer.id, c.req.param("id"), {
+      const updated = await updateJar(customer.id, c.req.param("id"), {
         ...(patch.name !== undefined && { name: patch.name }),
         ...(patch.emoji !== undefined && { emoji: patch.emoji ?? null }),
         ...(patch.color !== undefined && { color: patch.color ?? null }),
@@ -114,10 +135,11 @@ export function jarRoutes({ gateway }: AppDeps) {
         ...(patch.target_date !== undefined && { target_date: patch.target_date ?? null }),
       });
       if (!updated) throw notFound();
-      return c.json(jarView(updated, jarTotals(await cashCents(customer), jars(customer).map((j) => j.allocated_cents))));
+      const list = await currentJars(customer);
+      return c.json(jarView(updated, jarTotals(await cashCents(customer), list.map((j) => j.allocated_cents))));
     })
-    .delete("/jars/:id", requireCustomer, (c) => {
-      if (!removeJar(c.var.customer.id, c.req.param("id"))) throw notFound();
+    .delete("/jars/:id", requireCustomer, async (c) => {
+      if (!(await removeJar(c.var.customer.id, c.req.param("id")))) throw notFound();
       return c.body(null, 204);
     })
     .post("/jars/:id/move", requireCustomer, async (c) => {
@@ -126,18 +148,15 @@ export function jarRoutes({ gateway }: AppDeps) {
       const jar = jars(customer).find((j) => j.id === c.req.param("id"));
       if (!jar) throw notFound();
       const cents = toCents(amount);
-      let next: number;
-      if (direction === "in") {
-        const totals = jarTotals(await cashCents(customer), jars(customer).map((j) => j.allocated_cents));
-        if (cents > totals.available_cents) throw insufficient(cents, totals.available_cents);
-        next = jar.allocated_cents + cents;
-      } else {
-        if (cents > jar.allocated_cents) {
-          throw new ApiError(422, "failed_precondition", `${jar.name} only holds $${centsToUsd(jar.allocated_cents)}`, { code: "insufficient_jar" });
-        }
-        next = jar.allocated_cents - cents;
+      // Moving out never needs the balance; moving in is checked against it inside the store's atomic section.
+      const cash = direction === "in" ? await cashCents(customer) : 0;
+      try {
+        if (!(await moveJar(customer.id, jar.id, direction, cents, cash))) throw notFound();
+      } catch (err) {
+        if (err instanceof InsufficientCash) throw insufficient(err.wantCents, err.availableCents);
+        if (err instanceof InsufficientJar) throw insufficientJar(err.jar);
+        throw err;
       }
-      updateJar(customer.id, jar.id, { allocated_cents: next });
-      return c.json(jarsSummary(jars(customer), await cashCents(customer)));
+      return c.json(jarsSummary(await currentJars(customer), await cashCents(customer)));
     });
 }
