@@ -1,5 +1,15 @@
 import { Link } from "react-router";
-import { nearestContract, resolvesLabel, usd } from "../format.ts";
+import { nearestContract, resolvesLabel } from "../format.ts";
+
+const strikeLabel = (k: number) => `$${k.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+
+// "Fri" within the week, otherwise "Dec 12": short enough to keep the strip on one line.
+function shortWhen(iso: string): string {
+  const days = (Date.parse(iso) - Date.now()) / 86_400_000;
+  const opts: Intl.DateTimeFormatOptions =
+    days < 6 ? { weekday: "short", timeZone: "America/New_York" } : { month: "short", day: "numeric", timeZone: "America/New_York" };
+  return new Date(iso).toLocaleDateString("en-US", opts);
+}
 import { SOURCE_META, useStockContracts } from "../idt.ts";
 import { Badge } from "./ui.tsx";
 
@@ -17,12 +27,12 @@ export function OddsStrip({ underlying, symbol, onNavigate }: { underlying: stri
     <Link
       to={`/asset/${encodeURIComponent(symbol)}?tab=predictions`}
       onClick={onNavigate}
-      title={SOURCE_META[data.source].detail}
+      title={`${SOURCE_META[data.source].detail}. Resolves ${resolvesLabel(data.resolution_at)}.`}
       className="flex items-center justify-between gap-3 border border-edge bg-raised px-3 py-2 text-[13px] text-muted no-underline hover:bg-hover hover:text-text"
     >
       <span className="min-w-0 truncate">
-        {data.source === "market" ? "Market odds" : "Model odds"}: <span className="font-mono font-bold text-text">{pct}%</span> {data.underlying} finishes
-        above {usd(pick.strike)} by {resolvesLabel(data.resolution_at)}
+        {data.source === "market" ? "Market odds" : "Model odds"}: <span className="font-mono font-bold text-text">{pct}%</span> {data.underlying} above{" "}
+        {strikeLabel(pick.strike)} by {shortWhen(data.resolution_at)}
       </span>
       <Badge tone={data.source === "market" ? "info" : "model"}>{data.source}</Badge>
     </Link>

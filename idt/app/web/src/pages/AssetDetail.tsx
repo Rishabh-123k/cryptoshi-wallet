@@ -496,6 +496,7 @@ function tradeLink(l: CatalogListing, side: "buy" | "sell"): string {
 function PositionCard({ detail }: { detail: MarketDetail }) {
   const portfolio = usePortfolio();
   const quick = useQuickTrade();
+  const guard = useTradeGuard();
   const listing = detail.orderable ? detail : detail.listings.find((l) => l.orderable);
   const held = (portfolio.data?.balances ?? []).filter(
     (b) => Number(b.total) > 0 && detail.listings.some((l) => b.asset_id === l.id || (b.symbol.toUpperCase() === l.symbol.toUpperCase() && b.chain === l.chain)),
@@ -547,7 +548,9 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
         <span className="text-sm text-muted">{detail.unavailable_reason ?? "None of these listings can be traded from this wallet."}</span>
       )}
       {listing && listing.symbol !== detail.symbol && <span className="text-xs text-faint">Trades {listing.symbol}, the tradeable listing.</span>}
-      {listing?.asset_class === "stock" && <span className="text-xs text-faint">Market orders only. Under dry run, stock orders are simulated.</span>}
+      {listing?.asset_class === "stock" && (
+        <span className="text-xs text-faint">Market orders only.{guard.data?.dry_run ? " Dry run is on, so stock orders are simulated." : ""}</span>
+      )}
     </Card>
   );
 }
@@ -588,11 +591,9 @@ export function AssetDetail() {
             ]}
           />
           {tab === "overview" ? (
-            <div className="grid grid-cols-[1.6fr_1fr] items-start gap-5">
+            <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start gap-5">
               <CandleCard symbol={d.symbol} window={chartWindow} onWindow={setChartWindow} />
               <div className="flex flex-col gap-4">
-                <PositionCard detail={d} />
-                <ListingsCard listings={d.listings} current={d.symbol} />
                 {d.asset_class === "stock" ? (
                   <OddsStrip underlying={d.underlying} symbol={d.symbol} />
                 ) : (
@@ -606,6 +607,8 @@ export function AssetDetail() {
                     </button>
                   )
                 )}
+                <PositionCard detail={d} />
+                <ListingsCard listings={d.listings} current={d.symbol} />
               </div>
             </div>
           ) : d.asset_class === "stock" ? (

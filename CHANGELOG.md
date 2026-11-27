@@ -3,6 +3,14 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 22:58 — frontend-agent — fix(web): asset Overview layout and odds strip on one line
+- `idt/app/web/src/pages/AssetDetail.tsx`:
+  - The Overview grid uses `minmax(0, …)` columns, so the right column no longer overflows the page.
+  - The odds strip moves to the top of the right column, above "Your position".
+  - The "stock orders are simulated" note now appears only when DRY_RUN is on. The server is live right now, so it said the wrong thing.
+- `idt/app/web/src/components/OddsStrip.tsx`: shorter copy ("Market odds: 34% AAPL above $360 by Fri"), so it fits on one line. The full resolution date is in the tooltip.
+- Found in the navigation-only screenshot review. npm test 273/273, typecheck clean.
+
 ## 2026-11-26 22:52 — frontend-agent — feat(web): one-line prediction odds strip in QuickTrade and on the asset Overview
 - `idt/app/web/src/components/OddsStrip.tsx` (new): reads `/api/idt/stocks/contracts?horizon=next` and picks the contract nearest spot. It renders e.g. "Market odds: 58% AAPL finishes above $360.00 by Fri, Nov 27" with a market/model badge, linked to `/asset/:symbol?tab=predictions`. It renders nothing while loading, on an error, or with no contracts.
 - `components/QuickTrade.tsx`: the strip sits under the drawer header for stock listings, and clicking it closes the drawer.
