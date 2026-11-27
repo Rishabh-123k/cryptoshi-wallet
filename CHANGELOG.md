@@ -45,6 +45,16 @@ Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then
 - Why: the Snowflake trial ended (login 390913), so every store-backed engine route returned 500.
 - Tests: `.venv/bin/pytest` 93 passed. Live GETs against :8787 (running with --reload, auto mode): `/internal/journal?customer_id=test` returns 200 `[]` with `x-idt-store: sqlite`. `/api/idt/evidence?asset=BTC` returns 200 `store: sqlite`, first `refreshing: true`, then 200 with live Kalshi/Polymarket ladders. `/api/idt/shifts`, ETH evidence and `/internal/trades/total` return 200. `/internal/store` reports the Snowflake reason "390913 … free trial has ended".
 
+## 2026-11-26 19:25 — product-agent — docs: product direction, hackathon brief and scope
+- `idt/docs/product-direction.md` (new): the True Markets "Call for Builders" brief, taken from the DevSpot page data and the official rules PDF:
+  - deadline 2026-11-29 23:59 UTC
+  - judging criteria and prizes
+  - submission requirements
+  - TM Gateway capabilities, checked against `gateway.yaml` v1.62.0 (ramps, UAT-only paper trading, no recurring orders or spending data)
+- It also covers four candidate framings and a recommendation: a 24/7 stock and crypto wallet with prediction odds as the edge, without an "everything app" framing.
+- It ends with MUST/SHOULD/CUT scope by route, a 3-minute demo script, the submission checklist and open questions.
+- Research and writing only. No code changed and nothing committed.
+
 ## 2026-11-26 19:16 — frontend-agent — fix(web): error states instead of endless spinners; curated stock ordering; no $0.00 prices; square chips
 - `idt/app/web/src/api.ts`, `main.tsx`: `shouldRetry` never retries a 4xx and retries a 502/503 upstream outage once (the old rule retried twice with backoff, which kept pages on a spinner). Adds `isUpstreamDown`.
 - `components/ui.tsx`: `ErrorState`, an error banner with a Retry button and an `offline` message for 502/503.
