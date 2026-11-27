@@ -3,6 +3,10 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:17 — deploy-agent — feat(web): "Reviewer demo" hint on the sign-in pages
+- `idt/app/web/src/components/AppShell.tsx`: `AuthLayout` renders `DemoLoginHint` under the form. The hint fetches `GET /api/demo-login` once and shows "Reviewer demo: email / password. Dry run is on, so trades are simulated." It renders nothing when the server returns `demo: null` (no `DEMO_EMAIL`/`DEMO_PASSWORD`, or DRY_RUN off). Only my hunks were staged: the mobile agent's AppShell work was already committed in `d690008`, and their other in-progress web files are untouched.
+- Tests: npm test 355 passed, 1 skipped; typecheck clean.
+
 ## 2026-11-27 15:17 — deploy-agent — feat(server): deploy readiness: TM_API_KEY_JSON, GET /api/health, demo:seed and a loud DRY_RUN-off banner
 - `idt/app/server/tm/apikey.ts`, `tm/token.ts`: `loadOrgKey` takes the key file's JSON from `TM_API_KEY_JSON` (Fly secret) and falls back to the `TM_API_KEY_PATH` file or folder. A parse error never quotes the content (JSON.parse's message would include a snippet of the private key). `orgKeyFile` logs `$TM_API_KEY_JSON` or the path.
 - `server/env.ts`: optional `TM_API_KEY_JSON`, `DEMO_EMAIL` (email) and `DEMO_PASSWORD` (8+ characters). `DRY_RUN` still defaults to on.

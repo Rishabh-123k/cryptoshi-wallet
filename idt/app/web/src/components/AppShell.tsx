@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, ChartCandlestick, Ellipsis, LogOut, PiggyBank, Wallet, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
@@ -352,10 +352,28 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
             <p className="m-0 text-[15px] text-muted">{subtitle}</p>
           </div>
           {children}
+          <DemoLoginHint />
           <p className="m-0 text-center text-xs text-faint">cryptoshi's wallet is forked from True Markets' Tensho example and runs on True Markets gateway rails.</p>
         </div>
       </section>
     </div>
+  );
+}
+
+// Only a DRY_RUN server with DEMO_EMAIL/DEMO_PASSWORD set answers with a login (GET /api/demo-login).
+function DemoLoginHint() {
+  const { data } = useQuery({
+    queryKey: ["demo-login"],
+    queryFn: () => api<{ demo: { email: string; password: string } | null }>("/api/demo-login"),
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (!data?.demo) return null;
+  return (
+    <p className="m-0 border border-edge bg-panel px-3.5 py-3 text-[13px] text-muted">
+      <span className="font-semibold text-text">Reviewer demo:</span> {data.demo.email} / {data.demo.password}. Dry run is on, so trades
+      are simulated.
+    </p>
   );
 }
 
