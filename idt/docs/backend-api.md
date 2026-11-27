@@ -39,7 +39,7 @@ Every trade action keeps the existing safety layer:
 | `view_expired` | 400 | `view.resolves_at` is in the past. |
 | `order_not_open` | 422 | A cancel was requested for an order that isn't `pending`/`active`. |
 | `confirm_invalid` | 403 | The confirm token is wrong. |
-| `evidence_changed` | 409 | (BTC/ETH only) A newer snapshot landed. Re-review. |
+| `evidence_changed` | 409 | (BTC/ETH with an attached snapshot only) A newer snapshot landed. Re-review, or confirm without the attachment. |
 | `dry_run` | 403 | An execute-only action (for example cancel execute) was attempted under DRY_RUN. |
 
 Under **DRY_RUN**, a prepare that fails with `unfunded`, `quote_issue`, `country_restricted`, `market_unavailable` or `funds_allocated` (or any other 422) doesn't return an error. It returns a **simulated** quote instead, with `simulated` set (see `POST /orders`). This is how the ticket works from an unfunded wallet or a restricted country.
@@ -173,11 +173,11 @@ Response:
   "view": { … } | null,
   "prepared_at": "…",
   "confirm": { "token": "…", "expires_at": "…", "evidence_asset": "BTC" | null, "evidence_version": "…" | null,
-               "evidence_required": false, "usd_amount": 5 }
+               "evidence_required": false, "evidence_available": true | false, "usd_amount": 5 }
 }
 ```
 
-The ticket needs to send evidence only when `confirm.evidence_required` is `true`, which happens only for BTC/ETH tokens such as cbBTC.
+Evidence is **optional for every token**. A plain buy or sell (BTC and ETH included) executes with just the confirm token. `evidence_required` is always `false` and is kept only for compatibility. `evidence_available` is `true` for BTC/ETH tokens such as cbBTC, which may attach a prediction-market ladder snapshot. `evidence_version` is the snapshot run that attachment must match, or `null` when nothing is stored.
 
 ### `POST /api/orders/:id/execute` (auth, changed)
 
@@ -185,7 +185,8 @@ The ticket needs to send evidence only when `confirm.evidence_required` is `true
 { "confirm_token": "…", "evidence": { "version": "…", "snapshot_id": "…", "event_id": null, "cited_post_ids": [], "rationale": "…" }, "rationale": "…" }
 ```
 
-- `evidence` is required only when `evidence_required` is `true`. For stocks, send `{confirm_token}`, optionally with `rationale`.
+- `evidence` is optional. A plain order sends `{confirm_token}`, optionally with `rationale`, and is journaled without a snapshot (`snapshot_id: null`).
+- When the customer attached a snapshot (BTC/ETH only), send `evidence`. Its `version` must equal `confirm.evidence_version` and still be the latest run, otherwise the route answers `409 evidence_changed`. `evidence` on a token with no ladders (`evidence_available: false`) answers `400`.
 - Response: `{ "order_id": "…", "status": "dry_run" | "pending" | …, "trade_id": "…" }`.
 - The journal entry carries `view`, `symbol` and `asset_class`.
 
@@ -351,7 +352,7 @@ A market ladder is used when one resolves within max(12h, 25% of the span) of th
 - To place a view, send `POST /api/orders` with `view: { underlying, strike, side, prob, resolves_at: resolution_at, source }`. Send the contract's `prob` (the YES probability, P(above strike)) for **both** sides. The engine (`idt/idt/views.py`) works out a NO's entry cost as 1 − `prob` itself, so sending 1 − `prob` for NO would double-flip it and misprice the journal outcome.
 
 ### Changed: `/api/idt/ladders`, `/distribution` and `/spot`
-`asset` now also accepts a stock ticker, which returns market ladders only. `/shifts`, `/evidence` and the confirm-evidence flow stay BTC/ETH-only and answer `400` for stocks.
+`asset` now also accepts a stock ticker, which returns market ladders only. `/shifts`, `/evidence` and the optional snapshot attachment stay BTC/ETH-only and answer `400` for stocks.
 
 ### Journal: `GET /api/journal` (changed)
 Each row gains:

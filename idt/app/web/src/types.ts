@@ -89,8 +89,10 @@ export interface PreparedOrder {
     expires_at: string;
     evidence_asset: string | null;
     evidence_version: string | null;
-    // Only BTC/ETH tokens carry ladder evidence; every other order executes with just the confirm token.
+    // Always false now: evidence is optional for every token.
     evidence_required?: boolean;
+    // True for BTC/ETH tokens, which may attach a prediction-market ladder snapshot.
+    evidence_available?: boolean;
     usd_amount: number;
   };
 }

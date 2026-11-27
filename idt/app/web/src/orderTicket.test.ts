@@ -1,22 +1,64 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api.ts";
-import { orderErrorView, orderExecuteBody, quickTradeKey, quotePrice, sellChips } from "./orderTicket.ts";
+import { orderErrorView, orderExecuteBody, quickTradeKey, quotePrice, sellChips, snapshotAttachment } from "./orderTicket.ts";
 
-const confirm = (evidence_required?: boolean) => ({
-  confirm: { token: "tok", expires_at: "x", evidence_asset: null, evidence_version: "v1", evidence_required, usd_amount: 5 },
+const confirm = (evidence_available?: boolean, evidence_version: string | null = "v1") => ({
+  confirm: {
+    token: "tok",
+    expires_at: "x",
+    evidence_asset: evidence_available ? "BTC" : null,
+    evidence_version,
+    evidence_required: false,
+    evidence_available,
+    usd_amount: 5,
+  },
 });
 
 describe("orderExecuteBody", () => {
-  it("sends only the confirm token (and rationale) when no evidence is required", () => {
+  it("sends only the confirm token (and rationale) for a plain order", () => {
     expect(orderExecuteBody(confirm(false), { rationale: "  dip buy  " })).toEqual({ confirm_token: "tok", rationale: "dip buy" });
     expect(orderExecuteBody(confirm(false), { rationale: "   " })).toEqual({ confirm_token: "tok", rationale: undefined });
   });
 
-  it("sends evidence bound to the reviewed confirmation for BTC/ETH", () => {
+  it("sends a plain BTC/ETH order when no snapshot is attached", () => {
+    expect(orderExecuteBody(confirm(true), { rationale: "dca" })).toEqual({ confirm_token: "tok", rationale: "dca" });
+    expect(orderExecuteBody(confirm(true), { rationale: "dca", evidence: () => null })).toEqual({ confirm_token: "tok", rationale: "dca" });
+  });
+
+  it("sends attached evidence bound to the reviewed confirmation for BTC/ETH", () => {
     const body = orderExecuteBody(confirm(true), {
       evidence: (p) => ({ version: p.confirm.evidence_version, snapshot_id: "s1", event_id: null, cited_post_ids: [] }),
     });
     expect(body).toEqual({ confirm_token: "tok", evidence: { version: "v1", snapshot_id: "s1", event_id: null, cited_post_ids: [] } });
+  });
+
+  it("never sends evidence for a token with no ladders", () => {
+    const body = orderExecuteBody(confirm(false), {
+      evidence: () => ({ version: "v1", snapshot_id: "s1", event_id: null, cited_post_ids: [] }),
+    });
+    expect(body).toEqual({ confirm_token: "tok", rationale: undefined });
+  });
+});
+
+describe("snapshotAttachment", () => {
+  const pick = { attach: true, snapshotId: "s1", shownVersion: "v1", eventId: "e1", postIds: ["p1"], rationale: " why " };
+
+  it("attaches nothing (and says nothing) when the panel is closed", () => {
+    expect(snapshotAttachment(confirm(true), { ...pick, attach: false })).toEqual({ evidence: null, note: null });
+  });
+
+  it("binds the picked snapshot to the confirmation", () => {
+    expect(snapshotAttachment(confirm(true), pick)).toEqual({
+      evidence: { version: "v1", snapshot_id: "s1", event_id: "e1", cited_post_ids: ["p1"], rationale: "why" },
+      note: null,
+    });
+  });
+
+  it("drops an attachment that can't bind, with a note, instead of blocking Confirm", () => {
+    expect(snapshotAttachment(confirm(true), { ...pick, snapshotId: undefined })).toMatchObject({ evidence: null, note: expect.any(String) });
+    expect(snapshotAttachment(confirm(true, null), pick)).toMatchObject({ evidence: null, note: expect.any(String) });
+    expect(snapshotAttachment(confirm(true, "v2"), pick).evidence).toBeNull();
+    expect(snapshotAttachment(undefined, pick)).toEqual({ evidence: null, note: null });
   });
 });
 

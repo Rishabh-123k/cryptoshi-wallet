@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type Keyboar
 import { Link } from "react-router";
 import { useAssets, useMarketDetail, usePortfolio } from "../api.ts";
 import { chainName, holdings, sanitizeDecimal, tokenAmount, usd } from "../format.ts";
-import { EVIDENCE_ASSET, useTradeGuard } from "../idt.ts";
+import { useTradeGuard } from "../idt.ts";
 import { orderErrorView, quickTradeKey, sellChips, useOrderTicket, type Side } from "../orderTicket.ts";
 import type { BalanceItem, CatalogListing } from "../types.ts";
 import { AssetTile, Badge, Banner, Button, DetailRow, Drawer, Label, SettlementNotice, Spinner, TextButton } from "./ui.tsx";
@@ -247,7 +247,6 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
   const guard = useTradeGuard();
   const d = detail.data;
   const listing = d && (target.assetId ? (d.listings.find((l) => l.id === target.assetId) ?? (d.id === target.assetId ? d : undefined)) : d);
-  const needsEvidence = listing ? EVIDENCE_ASSET[listing.symbol.toUpperCase()] !== undefined : false;
   const tradeHref = listing
     ? `/trade?${new URLSearchParams({ asset: listing.id, side: target.side, ...(listing.asset_class === "stock" ? { symbol: listing.symbol } : {}) })}`
     : "/trade";
@@ -276,15 +275,7 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
       {listing && !listing.orderable && (
         <Banner title="Not tradeable here">{listing.unavailable_reason ?? "This listing can't be traded from this wallet."}</Banner>
       )}
-      {listing && listing.orderable && needsEvidence && (
-        <Banner title="Needs ladder evidence">
-          {listing.symbol} trades are journaled against a prediction-market snapshot, which you pick on the full Trade page.{" "}
-          <Link to={tradeHref} onClick={onClose}>
-            Open Trade
-          </Link>
-        </Banner>
-      )}
-      {listing && listing.orderable && !needsEvidence && <QuickTicket listing={listing} initialSide={target.side} />}
+      {listing && listing.orderable && <QuickTicket listing={listing} initialSide={target.side} />}
       <Link to={tradeHref} onClick={onClose} className="mt-auto text-sm text-muted">
         Advanced: open the full Trade page →
       </Link>

@@ -3,6 +3,31 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 19:31 — backend-agent — feat(trade): evidence is optional; BTC/ETH trade directly from QuickTrade
+- `idt/app/server/routes/orders.ts`:
+  - Prepare now returns `evidence_required: false` for every token, plus `evidence_available` (true for BTC/ETH).
+  - Execute accepts a plain confirm token for any orderable token and journals it with `version`/`snapshot_id` null.
+  - Attached evidence is checked as before: it must match the confirmed version and still be the latest run, otherwise `409 evidence_changed`. Evidence on a token with no ladders returns 400.
+  - TradeGuard caps, the confirm token, the 60s expiry, DRY_RUN and the error mapping are unchanged.
+- `idt/idt/api.py`: `/internal/trades` no longer refuses a BTC/ETH trade without a snapshot. A snapshot that is sent is still validated (409 on a mismatch).
+- `idt/app/web/src/orderTicket.ts`:
+  - `orderExecuteBody` sends evidence only when a builder returns some and the token has ladders.
+  - New `snapshotAttachment` binds the picked ladder to the confirmation. If that's impossible (nothing picked, or a refreshed snapshot), it drops the attachment with a note rather than blocking.
+  - `types.ts`: `evidence_available`.
+- `idt/app/web/src/pages/Trade.tsx`:
+  - The evidence panel is now an optional "Attach a prediction-market snapshot" panel, collapsed by default.
+  - Evidence is fetched only when the panel is open.
+  - The required review checkbox and all evidence blockers on Confirm are gone. The countdown names the snapshot run only when one is attached.
+  - The store-offline copy now says trades still go through.
+- `idt/app/web/src/components/QuickTrade.tsx`: removed the "Needs ladder evidence, open Trade" redirect, so BTC and ETH trade directly from the drawer.
+- Tests:
+  - `routes.test.ts`: plain BTC execute, plain BTC with no stored snapshot, attached evidence journaled, evidence on a non-ladder token rejected.
+  - `orderTicket.test.ts`: plain and attached bodies, `snapshotAttachment`.
+  - `idt/tests/test_api_trades.py`: a plain BTC trade is journaled; a mismatched snapshot is refused.
+- `idt/docs/backend-api.md`: prepare/execute and the `evidence_changed` row now describe evidence as optional.
+- Why: user-approved, because cryptoshi is a wallet first.
+- Tests: `npm test` 259/259 (19 files), `npm run typecheck` clean, `.venv/bin/pytest` 94 passed. Nothing was executed against the live server.
+
 ## 2026-11-26 19:28 — backend-agent — feat(engine): SQLite fallback store when Snowflake is unreachable
 - `idt/idt/store/sqlite.py` (new): a SQLite store with the same tables and functions as the Snowflake one. It covers SNAPSHOTS, CONTRACTS, SHIFT_EVENTS, XSEARCH_RUNS, POSTS, EVENT_POSTS and TRADES (with symbol, asset_class, view_json and view_outcome_json), plus `set_view_outcome` and the journal LEFT JOIN against each ladder's latest snapshot. Timestamps are stored as fixed-width UTC ISO text, JSON as text and booleans as 0/1. Without Cortex: `embed_pending` is a no-op, `search_*` rank without embeddings, and `complete` raises `CortexUnavailable`. The file is `idt/data/idt.sqlite` (`IDT_SQLITE_PATH`).
 - `idt/idt/store/active.py` (new): the store selector, set by `IDT_STORE=auto|snowflake|sqlite` (default auto). It tries Snowflake once with a short login timeout, caches a failure for `STORE_RETRY_SECONDS` (600), retries a call on SQLite if the connection drops mid-call, and reports `name()`/`status()`. `live_trades_total_usd` adds SQLite's live trades to Snowflake's, so the cumulative cap still counts trades made during an outage.

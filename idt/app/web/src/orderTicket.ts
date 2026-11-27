@@ -17,18 +17,57 @@ export interface OrderEvidence {
   rationale?: string;
 }
 
+export type EvidenceBuilder = (prepared: Pick<PreparedOrder, "confirm">) => OrderEvidence | null;
+
 /**
- * What POST /orders/:id/execute gets. A token without ladder evidence (`evidence_required: false`) sends only the confirm
- * token and an optional rationale; BTC/ETH tokens send the reviewed evidence bound to the confirmation.
+ * What POST /orders/:id/execute gets. Evidence is optional for every token: a plain order sends only the confirm token
+ * and an optional rationale. When the customer attached a ladder snapshot (BTC/ETH only), the evidence bound to the
+ * confirmation goes instead.
  */
 export function orderExecuteBody(
   prepared: Pick<PreparedOrder, "confirm">,
-  extras: { rationale?: string; evidence?: (prepared: Pick<PreparedOrder, "confirm">) => OrderEvidence } = {},
+  extras: { rationale?: string; evidence?: EvidenceBuilder } = {},
 ): Record<string, unknown> {
-  if (prepared.confirm.evidence_required === false || !extras.evidence) {
-    return { confirm_token: prepared.confirm.token, rationale: extras.rationale?.trim() || undefined };
+  const evidence = prepared.confirm.evidence_available === false ? null : (extras.evidence?.(prepared) ?? null);
+  if (!evidence) return { confirm_token: prepared.confirm.token, rationale: extras.rationale?.trim() || undefined };
+  return { confirm_token: prepared.confirm.token, evidence };
+}
+
+/**
+ * The optional snapshot attachment on the Trade page. It never blocks Confirm: if the attachment can't be bound to this
+ * confirmation (nothing picked, or the snapshot refreshed since the quote), the order goes through plain and `note`
+ * says why.
+ */
+export function snapshotAttachment(
+  prepared: Pick<PreparedOrder, "confirm"> | undefined,
+  pick: {
+    attach: boolean;
+    snapshotId?: string;
+    shownVersion?: string | null;
+    eventId?: string | null;
+    postIds?: string[];
+    rationale?: string;
+  },
+): { evidence: OrderEvidence | null; note: string | null } {
+  if (!pick.attach || !prepared) return { evidence: null, note: null };
+  const version = prepared.confirm.evidence_version;
+  if (prepared.confirm.evidence_available === false) return { evidence: null, note: null };
+  if (!pick.snapshotId || !version) {
+    return { evidence: null, note: "No snapshot picked, so this trade will be journaled without one." };
   }
-  return { confirm_token: prepared.confirm.token, evidence: extras.evidence(prepared) };
+  if (version !== pick.shownVersion) {
+    return { evidence: null, note: "The snapshot just refreshed. The quote rebinds within 10s; confirming now journals the trade without it." };
+  }
+  return {
+    evidence: {
+      version,
+      snapshot_id: pick.snapshotId,
+      event_id: pick.eventId ?? null,
+      cited_post_ids: pick.postIds ?? [],
+      rationale: pick.rationale?.trim() || undefined,
+    },
+    note: null,
+  };
 }
 
 /** USD per token from a quote: a buy pays `amount` USD for qty_out tokens, a sell gets qty_out USD for `amount` tokens. */
@@ -93,8 +132,8 @@ export function useOrderTicket({
   assetId: string;
   side: Side;
   rationale?: string;
-  // Only for BTC/ETH tokens: builds the evidence the execute call cites.
-  evidence?: (prepared: Pick<PreparedOrder, "confirm">) => OrderEvidence;
+  // Optional, BTC/ETH only: builds the attached snapshot evidence, or null to send the order plain.
+  evidence?: EvidenceBuilder;
 }) {
   const queryClient = useQueryClient();
   const [amount, setAmount] = useState("");

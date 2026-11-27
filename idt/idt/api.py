@@ -191,9 +191,7 @@ def _view_json(v: ViewIn | None) -> dict | None:
 def record_trade(t: TradeIn) -> dict:
     kind, asset = resolve_asset(t.asset)
     if t.snapshot_id is None:
-        # No ladder evidence to bind to. BTC/ETH trades always carry it, so its absence there is a bug upstream.
-        if kind == "crypto":
-            raise HTTPException(409, "BTC and ETH trades must carry the confirmed evidence snapshot")
+        # A plain trade: no ladder snapshot attached (evidence is optional, BTC/ETH included).
         store.insert_trade({**t.model_dump(), "asset": asset, "view": _view_json(t.view), "evidence": None})
         return {"trade_id": t.trade_id}
     asset = _asset(t.asset)

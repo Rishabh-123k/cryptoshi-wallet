@@ -828,6 +828,62 @@ describe("trade guard", () => {
     expect(idt.recordTrade.mock.calls[0]![0]).toMatchObject({ asset: "PENGU", symbol: "PENGU", version: null, snapshot_id: null });
   });
 
+  it("executes a BTC/ETH token with no evidence attached and journals it without a snapshot", async () => {
+    await withGuard({});
+    const prepared = await prepareOrder(cookie);
+    const res = await post("/api/orders/order-1/execute", { confirm_token: prepared.confirm.token, rationale: "dca" }, cookie);
+
+    expect(prepared.confirm).toMatchObject({ evidence_asset: "BTC", evidence_required: false, evidence_available: true });
+    expect(res.status).toBe(200);
+    expect(idt.recordTrade.mock.calls[0]![0]).toMatchObject({
+      asset: "BTC",
+      version: null,
+      snapshot_id: null,
+      event_id: null,
+      cited_post_ids: [],
+      rationale: "dca",
+    });
+    expect(gateway.executeOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("executes a plain BTC/ETH trade even when no snapshot is stored yet", async () => {
+    await withGuard({});
+    idt.evidenceVersion.mockResolvedValue(null);
+    const prepared = await prepareOrder(cookie);
+
+    const res = await post("/api/orders/order-1/execute", { confirm_token: prepared.confirm.token }, cookie);
+
+    expect(res.status).toBe(200);
+    expect(gateway.executeOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it("journals attached evidence against the confirmed snapshot", async () => {
+    await withGuard({});
+    const prepared = await prepareOrder(cookie);
+
+    const res = await post("/api/orders/order-1/execute", confirmed(prepared), cookie);
+
+    expect(res.status).toBe(200);
+    expect(idt.recordTrade.mock.calls[0]![0]).toMatchObject({
+      asset: "BTC",
+      version: "v1",
+      snapshot_id: "snap-1",
+      event_id: "evt-1",
+      cited_post_ids: ["post-1"],
+    });
+  });
+
+  it("rejects evidence attached to a token with no ladders", async () => {
+    await withGuard({});
+    idt.assetFor.mockReturnValue(undefined);
+    const prepared = await prepareOrder(cookie);
+
+    const res = await post("/api/orders/order-1/execute", confirmed(prepared), cookie);
+
+    expect(res.status).toBe(400);
+    expect(gateway.executeOrder).not.toHaveBeenCalled();
+  });
+
   it("issues a confirmation bound to the current evidence version", async () => {
     await withGuard({});
     const prepared = await prepareOrder(cookie);

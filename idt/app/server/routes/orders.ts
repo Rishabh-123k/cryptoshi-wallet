@@ -338,7 +338,9 @@ export function orderRoutes({ gateway, assets, guard, idt, prices }: AppDeps) {
           expires_at: new Date(confirm.issuedAt + CONFIRM_TTL_MS).toISOString(),
           evidence_asset: confirm.asset,
           evidence_version: version,
-          evidence_required: confirm.asset !== null,
+          // Evidence is optional: a plain buy/sell needs none. BTC/ETH may attach a ladder snapshot (evidence_available).
+          evidence_required: false,
+          evidence_available: confirm.asset !== null,
           usd_amount: created.usd,
         },
       });
@@ -357,9 +359,12 @@ export function orderRoutes({ gateway, assets, guard, idt, prices }: AppDeps) {
         confirmations.delete(orderId);
         throw new ApiError(409, "failed_precondition", "confirmation expired after 60 seconds, review again", { code: "quote_stale" });
       }
-      if (confirm.asset) {
+      // Evidence is optional. When the customer attached a ladder snapshot it must match the reviewed version.
+      if (evidence) {
+        if (!confirm.asset) {
+          throw new ApiError(400, "invalid_argument", "evidence: this token has no prediction-market ladders to attach");
+        }
         if (!confirm.version) throw evidenceChanged("There's no stored snapshot to journal this trade against yet.");
-        if (!evidence) throw new ApiError(400, "invalid_argument", "evidence: required for a trade with stored ladder evidence");
         if (evidence.version !== confirm.version || (await idt.evidenceVersion(confirm.asset)) !== confirm.version) {
           confirmations.delete(orderId);
           throw evidenceChanged();
@@ -379,8 +384,8 @@ export function orderRoutes({ gateway, assets, guard, idt, prices }: AppDeps) {
         usd_amount: confirm.usd,
         quote: confirm.quote,
         order_id: orderId,
-        version: confirm.asset ? confirm.version : null,
-        snapshot_id: confirm.asset ? evidence!.snapshot_id : null,
+        version: evidence ? confirm.version : null,
+        snapshot_id: evidence ? evidence.snapshot_id : null,
         event_id: evidence?.event_id ?? null,
         cited_post_ids: evidence?.cited_post_ids ?? [],
         rationale: evidence?.rationale ?? rationale,

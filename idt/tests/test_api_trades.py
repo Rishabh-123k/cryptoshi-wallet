@@ -27,8 +27,17 @@ def test_records_a_stock_view_trade_without_snapshot_evidence(stored):
     assert row["view"] == {**VIEW, "underlying": "AAPL", "strike": 360.0, "resolves_at": "2026-11-27T21:00:00+00:00"}
 
 
-def test_btc_trade_without_evidence_is_refused(stored):
-    res = TestClient(api.app).post("/internal/trades", json={**TRADE, "asset": "BTC", "view": None})
+def test_plain_btc_trade_without_evidence_is_journaled(stored):
+    res = TestClient(api.app).post("/internal/trades", json={**TRADE, "asset": "BTC", "symbol": "CBBTC",
+                                                            "asset_class": "crypto", "view": None})
+    assert res.status_code == 200
+    assert stored[0]["asset"] == "BTC" and stored[0]["snapshot_id"] is None and stored[0]["evidence"] is None
+
+
+def test_btc_trade_with_a_mismatched_snapshot_is_refused(stored, monkeypatch):
+    monkeypatch.setattr(api.store, "snapshot_meta", lambda sid: None)
+    res = TestClient(api.app).post("/internal/trades", json={**TRADE, "asset": "BTC", "view": None,
+                                                            "snapshot_id": "s1", "version": "v1"})
     assert res.status_code == 409 and not stored
 
 

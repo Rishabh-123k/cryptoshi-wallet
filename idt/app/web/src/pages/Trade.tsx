@@ -1,5 +1,5 @@
 import { CrowdVsMarket, SentimentChip } from "../components/sentiment.tsx";
-import { ExternalLink } from "lucide-react";
+import { ChevronDown, ChevronUp, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -29,7 +29,7 @@ import {
 } from "../components/ui.tsx";
 import { chainName, issuerLabel, fractionOf, holdings, relativeTime, sanitizeDecimal, tokenAmount, toRatio, usd, type Holding } from "../format.ts";
 import { useDebounced, useNow } from "../hooks.ts";
-import { useOrderTicket, type Side } from "../orderTicket.ts";
+import { snapshotAttachment, useOrderTicket, type Side } from "../orderTicket.ts";
 import { OrderError } from "../components/QuickTrade.tsx";
 import type { AssetRow, CancelResult, CatalogListing, OpenOrder } from "../types.ts";
 import {
@@ -173,13 +173,14 @@ function QuoteAge({ preparedAt }: { preparedAt: string }) {
 }
 
 interface Selection {
+  // Evidence is optional: the snapshot is attached only while the panel is open.
+  attach: boolean;
   ladderKey: string | null;
   postIds: string[];
   rationale: string;
-  reviewed: boolean;
 }
 
-const EMPTY_SELECTION: Selection = { ladderKey: null, postIds: [], rationale: "", reviewed: false };
+const EMPTY_SELECTION: Selection = { attach: false, ladderKey: null, postIds: [], rationale: "" };
 
 function ladderKey(l: { venue: string; resolution_at: string }): string {
   return `${l.venue}|${l.resolution_at}`;
@@ -190,7 +191,13 @@ function ConfirmCountdown({ expiresAt, version }: { expiresAt: string; version: 
   const left = Math.max(0, Math.round((Date.parse(expiresAt) - now) / 1000));
   return (
     <>
-      Confirmation valid {left}s · bound to snapshot run <span className="font-mono">{version?.slice(0, 8) ?? "none"}</span>
+      Confirmation valid {left}s
+      {version && (
+        <>
+          {" "}
+          · bound to snapshot run <span className="font-mono">{version.slice(0, 8)}</span>
+        </>
+      )}
     </>
   );
 }
@@ -215,10 +222,39 @@ function EvidencePanel({
   const stale = age !== null && age !== undefined && age > (evidence?.fresh_for_seconds ?? 360);
   const set = (patch: Partial<Selection>) => onChange({ ...selection, ...patch });
 
+  if (!selection.attach) {
+    return (
+      <Card className="flex flex-col gap-2 p-[22px]">
+        <button
+          type="button"
+          aria-expanded={false}
+          onClick={() => set({ attach: true })}
+          className="flex cursor-pointer items-center justify-between gap-3 border-none bg-transparent p-0 text-left text-text"
+        >
+          <span className="flex flex-col gap-1">
+            <span className="text-[17px] font-bold">Attach a prediction-market snapshot</span>
+            <span className="text-xs text-faint">Optional. Journal this {asset} trade against a ladder and the posts behind its latest shift.</span>
+          </span>
+          <ChevronDown aria-hidden className="size-5 shrink-0 text-muted" />
+        </button>
+      </Card>
+    );
+  }
+
   return (
     <Card className="flex flex-col gap-5 p-[22px]">
       <div className="flex flex-col gap-1">
-        <h2 className="m-0 text-[17px] font-bold">Evidence for this {asset} trade</h2>
+        <button
+          type="button"
+          aria-expanded
+          onClick={() => set({ attach: false })}
+          className="flex cursor-pointer items-center justify-between gap-3 border-none bg-transparent p-0 text-left text-text"
+        >
+          <span className="text-[17px] font-bold">Attach a prediction-market snapshot</span>
+          <span className="flex items-center gap-1 text-xs text-muted">
+            Don't attach <ChevronUp aria-hidden className="size-4" />
+          </span>
+        </button>
         <span className="text-xs text-faint">
           {evidence?.taken_at ? (
             <>
@@ -233,7 +269,11 @@ function EvidencePanel({
       </div>
 
       {loading && !evidence && !failed && <Spinner label="Loading evidence" />}
-      {failed && !evidence && <span className="text-sm text-muted">No evidence to show: the snapshot store is unreachable. See the error above.</span>}
+      {failed && !evidence && (
+        <span className="text-sm text-muted">
+          No snapshot to attach: the snapshot store is unreachable. Your trade still goes through, journaled without one.
+        </span>
+      )}
 
       {evidence && (
         <div className="flex flex-col gap-2">
@@ -328,15 +368,6 @@ function EvidencePanel({
             placeholder="e.g. Markets price 51% above spot for Oct 30 after the liquidation flush; I think that's too low."
             className="resize-none rounded-xl border border-edge bg-ink px-3 py-2.5 text-sm text-text outline-none focus:border-muted"
           />
-          <label className="flex cursor-pointer items-start gap-3 text-[13px] text-text">
-            <input
-              type="checkbox"
-              checked={selection.reviewed}
-              onChange={(e) => set({ reviewed: e.target.checked })}
-              className="mt-0.5 accent-[#f5f5f5]"
-            />
-            I reviewed this evidence and I'm making this decision myself.
-          </label>
           <span className="text-xs text-faint">cryptoshi never suggests or places trades on its own. Only your confirm click executes.</span>
         </div>
       )}
@@ -353,7 +384,7 @@ function Ticket({
   evidence,
   selection,
   dryRun,
-  needsEvidence,
+  canAttach,
 }: {
   token: AssetRow;
   side: Side;
@@ -363,35 +394,27 @@ function Ticket({
   evidence?: Evidence;
   selection: Selection;
   dryRun: boolean;
-  // BTC/ETH tokens journal against ladder evidence; any other token executes with just the confirm token.
-  needsEvidence: boolean;
+  // BTC/ETH tokens may attach ladder evidence (optional); any token executes with just the confirm token.
+  canAttach: boolean;
 }) {
   const snapshot = evidence?.ladders.find((l) => ladderKey(l) === selection.ladderKey);
+  const pick = {
+    attach: canAttach && selection.attach,
+    snapshotId: snapshot?.snapshot_id,
+    shownVersion: evidence?.version,
+    eventId: evidence?.event?.event_id ?? null,
+    postIds: selection.postIds.filter((id) => evidence?.event?.posts.some((p) => p.post_id === id)),
+    rationale: selection.rationale,
+  };
   const { quote, settlement, flow, executeError, canSubmit, confirm, retry, amount, setAmount, settled, q, priceEach, done } = useOrderTicket({
     assetId: token.asset_id,
     side,
     rationale: selection.rationale,
-    evidence: needsEvidence
-      ? (prepared) => ({
-          version: prepared.confirm.evidence_version,
-          snapshot_id: snapshot?.snapshot_id,
-          event_id: evidence?.event?.event_id ?? null,
-          cited_post_ids: selection.postIds.filter((id) => evidence?.event?.posts.some((p) => p.post_id === id)),
-          rationale: selection.rationale.trim() || undefined,
-        })
-      : undefined,
+    evidence: pick.attach ? (prepared) => snapshotAttachment(prepared, pick).evidence : undefined,
   });
   const confirmInfo = quote.data?.confirm;
-  const evidenceMatches = !!confirmInfo?.evidence_version && confirmInfo.evidence_version === evidence?.version;
-  const blocker = !needsEvidence
-    ? null
-    : !snapshot
-    ? "Pick the ladder your trade is about."
-    : !selection.reviewed
-      ? "Tick the review box in the evidence panel."
-      : quote.data && !evidenceMatches
-        ? "Evidence just refreshed. Waiting for a quote bound to it…"
-        : null;
+  // Never blocks Confirm: an attachment that can't bind is dropped and the note says so.
+  const attachment = snapshotAttachment(quote.data, pick);
   const status = settlement.data?.status;
 
   const buy = side === "buy";
@@ -469,7 +492,7 @@ function Ticket({
           {quote.data ? <QuoteAge preparedAt={quote.data.prepared_at} /> : quoteHint(quote.isFetching, quote.isError)}
           {confirmInfo && (
             <span className="block">
-              <ConfirmCountdown expiresAt={confirmInfo.expires_at} version={confirmInfo.evidence_version} />
+              <ConfirmCountdown expiresAt={confirmInfo.expires_at} version={attachment.evidence ? confirmInfo.evidence_version : null} />
             </span>
           )}
         </p>
@@ -483,7 +506,7 @@ function Ticket({
       )}
       {quote.error && !executeError && <OrderError err={quote.error} onRetry={retry} />}
       {executeError && <OrderError err={executeError} onRetry={retry} />}
-      {!flow && blocker && <span className="text-center text-xs text-amber">{blocker}</span>}
+      {!flow && attachment.note && <span className="text-center text-xs text-amber">{attachment.note}</span>}
 
       {flow ? (
         <SettlementNotice
@@ -500,7 +523,7 @@ function Ticket({
       ) : (
         <Button
           className="mt-auto h-[54px] rounded-2xl text-base"
-          disabled={!canSubmit || blocker !== null}
+          disabled={!canSubmit}
           onClick={confirm}
         >
           Confirm {side}
@@ -621,9 +644,10 @@ export function Trade() {
   }
 
   const evidenceAsset = token ? EVIDENCE_ASSET[token.symbol.toUpperCase()] : undefined;
-  const evidence = useEvidence(evidenceAsset);
   const guard = useTradeGuard();
   const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  // Evidence is fetched only once the customer opens the optional snapshot panel.
+  const evidence = useEvidence(selection.attach ? evidenceAsset : undefined);
   const ev = evidence.data;
 
   useEffect(() => setSelection(EMPTY_SELECTION), [evidenceAsset]);
@@ -648,7 +672,7 @@ export function Trade() {
       {guard.data && (
         <Banner title={guard.data.dry_run ? "Dry run: orders are journaled but never signed or sent" : "Live trading on mainnet"}>
           Orders are capped at {usd(guard.data.max_order_usd)} each and {usd(guard.data.max_total_usd)} in total across live trades. A
-          confirmation expires after 60 seconds or as soon as a newer snapshot lands.
+          confirmation expires after 60 seconds, or, with a snapshot attached, as soon as a newer one lands.
         </Banner>
       )}
       {assets.error && <Banner tone="error">{assets.error.message}</Banner>}
@@ -657,11 +681,11 @@ export function Trade() {
           {stockError.message}
         </Banner>
       )}
-      {evidence.error && evidenceAsset && (
+      {evidence.error && evidenceAsset && selection.attach && (
         <ErrorState
-          title="Evidence unavailable"
+          title="Snapshot unavailable"
           error={evidence.error}
-          offline={`Evidence storage is offline (Snowflake unavailable). ${evidenceAsset} trades must cite a stored snapshot, so they can't be confirmed until it's back. Other tokens and stocks trade normally.`}
+          offline={`Snapshot storage is offline. Attaching a snapshot is optional: ${evidenceAsset} trades still go through, journaled without one.`}
           onRetry={() => void evidence.refetch()}
           retrying={evidence.isFetching}
         />
@@ -700,7 +724,7 @@ export function Trade() {
             evidence={ev}
             selection={effective}
             dryRun={guard.data?.dry_run ?? true}
-            needsEvidence={evidenceAsset !== undefined}
+            canAttach={evidenceAsset !== undefined}
           />
           {evidenceAsset ? (
             <EvidencePanel asset={evidenceAsset} evidence={ev} selection={effective} onChange={setSelection} loading={evidence.isPending} failed={evidence.isError} />
@@ -708,7 +732,7 @@ export function Trade() {
             <Banner title={stock ? "Tokenised stock" : "No ladder evidence for this token"}>
               {stock
                 ? `${token.symbol} trades as a market order on ${chainName(token.chain)}. Stocks may not quote outside market hours, and True Markets restricts stock trading in some countries; under dry run those orders are simulated.`
-                : `Only BTC and ETH have prediction-market ladders to cite. ${token.symbol} trades are journaled without evidence.`}{" "}
+                : `Only BTC and ETH have prediction-market ladders to attach. ${token.symbol} trades are journaled without one.`}{" "}
               <Link to={`/asset/${encodeURIComponent(token.symbol)}`}>Open {token.symbol}</Link>
             </Banner>
           )}
