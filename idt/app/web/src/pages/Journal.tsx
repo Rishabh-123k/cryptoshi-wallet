@@ -83,6 +83,7 @@ function Thesis({ t, asset, side }: { t: NonNullable<JournalEntry["thesis"]>; as
 function Entry({ e }: { e: JournalEntry }) {
   const v = venueMeta(e.venue ?? "");
   const posts = e.evidence?.event?.posts.filter((p) => e.cited_post_ids.includes(p.post_id)) ?? [];
+  const simulated = e.dry_run || e.status === "dry_run";
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex items-start justify-between gap-4">
@@ -101,9 +102,14 @@ function Entry({ e }: { e: JournalEntry }) {
           </span>
         </div>
         <span className={`rounded-lg border px-2.5 py-1 text-xs ${STATUS_TONE[e.status] ?? "border-edge text-muted"}`}>
-          {e.status === "dry_run" ? "dry run" : e.status}
+          {e.status === "dry_run" ? "simulated" : e.status}
         </span>
       </div>
+      {simulated && (
+        <span className="-mt-2 text-xs text-amber">
+          Simulated (dry run): this order was never signed or sent, and no funds moved.
+        </span>
+      )}
 
       {e.rationale && <p className="m-0 rounded-xl border border-line px-3.5 py-2.5 text-sm text-text">“{e.rationale}”</p>}
       {e.error && <span className="text-xs text-down">{e.error}</span>}

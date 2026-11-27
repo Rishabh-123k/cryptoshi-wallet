@@ -6,6 +6,7 @@ import {
   contractLabel,
   describeTransaction,
   isDeposit,
+  isSimulatedOrderId,
   livePriceOrNull,
   orderStockGroups,
   issuerLabel,
@@ -157,5 +158,27 @@ describe("markets ordering and prices", () => {
     const g = (underlying: string, price: string | null) => ({ underlying, price });
     const out = orderStockGroups([g("4GLD", null), g("ABNB", "150"), g("TSLA", "300"), g("ZZZ", "0"), g("AAPL", null), g("ADBE", "500")]);
     expect(out.map((x) => x.underlying)).toEqual(["AAPL", "TSLA", "ABNB", "ADBE", "4GLD", "ZZZ"]);
+  });
+});
+
+describe("simulated labels", () => {
+  it("labels dry-run orders as simulated", () => {
+    expect(isSimulatedOrderId("dryrun-abc")).toBe(true);
+    expect(isSimulatedOrderId("0f1e")).toBe(false);
+    expect(isSimulatedOrderId(undefined)).toBe(false);
+    const tx = {
+      id: "t",
+      type: "order",
+      asset_flow: "in",
+      status: "completed",
+      created_at: "2026-11-26T00:00:00Z",
+      qty: "1",
+      asset_symbol: "SOL",
+      explorer_url: null,
+      failure_reason: null,
+      order: { order_id: "dryrun-1", side: "buy", base_asset: "SOL", qty: "1", executed_qty: "1", executed_vwap: "150", status: "complete", created_at: "x" },
+    } as TransactionDetail;
+    expect(describeTransaction(tx).title).toBe("Simulated: Bought SOL");
+    expect(describeTransaction(tx).detail).toBe("Dry run, never sent");
   });
 });

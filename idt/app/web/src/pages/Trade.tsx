@@ -527,7 +527,7 @@ function Ticket({
           onClick={confirm}
         >
           Confirm {side}
-          {dryRun ? " (dry run)" : ""}
+          {dryRun ? " (simulated)" : ""}
         </Button>
       )}
     </Card>
@@ -573,7 +573,7 @@ function OpenOrderRow({ order }: { order: OpenOrder }) {
             {cancel.isPending ? "Cancelling…" : "Cancel"}
           </Button>
         )}
-        {result?.status === "dry_run" && <span className="text-right text-xs text-amber">{result.message}</span>}
+        {result?.status === "dry_run" && <span className="text-right text-xs text-amber">Simulated: {result.message}</span>}
         {result?.status === "cancel_requested" && <span className="text-xs text-muted">Cancel requested.</span>}
         {err && (
           <span role="alert" className="text-right text-xs text-down">

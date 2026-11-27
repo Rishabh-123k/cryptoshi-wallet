@@ -141,12 +141,13 @@ export function describeTransaction(tx: TransactionDetail, assets: AssetRow[] = 
 
   if (tx.type === "order" && tx.order) {
     const buy = tx.order.side === "buy";
+    const simulated = isSimulatedOrderId(tx.order.order_id);
     const executed = Number(tx.order.executed_qty) * Number(tx.order.executed_vwap);
     return {
       glyph: buy ? "↗" : "↘",
       glyphColor: buy ? "text-up" : "text-accent",
-      title: `${buy ? "Bought" : "Sold"} ${symbol}`,
-      detail: detail || "Market order",
+      title: `${simulated ? "Simulated: " : ""}${buy ? "Bought" : "Sold"} ${symbol}`,
+      detail: detail || (simulated ? "Dry run, never sent" : "Market order"),
       amount,
       value: moved && executed > 0 ? usd(executed) : null,
     };
@@ -256,4 +257,9 @@ export function orderStockGroups<G extends { underlying: string; price: string |
     return popular.length + (livePriceOrNull(g.price) ? 0 : 1);
   };
   return groups.map((g, i) => ({ g, i, r: rank(g) })).sort((a, b) => a.r - b.r || a.i - b.i).map((x) => x.g);
+}
+
+/** Dry-run orders get server ids prefixed "dryrun-"; anything carrying one must be labelled simulated. */
+export function isSimulatedOrderId(id: string | null | undefined): boolean {
+  return typeof id === "string" && id.startsWith("dryrun-");
 }

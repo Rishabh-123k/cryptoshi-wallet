@@ -235,7 +235,7 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
       ) : (
         <Button className="h-[50px] text-base" disabled={!canSubmit || overCap} onClick={confirm}>
           Confirm {side} {listing.symbol}
-          {dryRun ? " (dry run)" : ""}
+          {dryRun ? " (simulated)" : ""}
         </Button>
       )}
     </div>

@@ -414,7 +414,7 @@ function ViewTicket({
       ) : (
         <Button className="h-[54px] rounded-2xl text-base" disabled={!canConfirm || stake !== settled || overCap} onClick={confirm}>
           Confirm {side.toUpperCase()}
-          {dryRun ? " (dry run)" : ""}
+          {dryRun ? " (simulated)" : ""}
         </Button>
       )}
       <span className="text-center text-xs text-faint">The view and its outcome land in your journal. Only your confirm click executes.</span>

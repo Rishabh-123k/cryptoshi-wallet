@@ -263,7 +263,7 @@ const TRADE_ERRORS: Record<string, string> = {
   order_not_open: "Order isn't open",
   confirm_invalid: "Confirmation invalid",
   evidence_changed: "New evidence landed",
-  dry_run: "Dry run",
+  dry_run: "Simulated (dry run)",
 };
 
 /** A short title for a trading error code; the server's message is always safe to show under it. */

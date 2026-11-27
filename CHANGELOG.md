@@ -3,6 +3,14 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-26 22:51 — frontend-agent — feat(web): label every dry-run order and quote as simulated
+- `components/ui.tsx`: the SettlementNotice dry-run state now reads "Simulated (dry run): nothing was signed or sent and no funds moved…".
+- `components/QuickTrade.tsx`, `pages/Trade.tsx`, `pages/AssetDetail.tsx`: under DRY_RUN the Confirm buttons say "(simulated)". A dry-run cancel on Trade's open orders is prefixed "Simulated:". The quote banners were already titled "Simulated …".
+- `pages/Journal.tsx`: dry-run rows get a "simulated" status badge plus a line saying the order was never signed or sent.
+- `format.ts`: `isSimulatedOrderId` (`dryrun-` ids). `describeTransaction` titles such rows "Simulated: Bought …" in Activity and on the wallet home. `api.ts`: the `dry_run` error title is now "Simulated (dry run)".
+- Why: the hackathon rules (§7/§13) forbid fabricated activity, so anything simulated must be labelled.
+- Tests: format.test.ts "simulated labels". npm test 260/260, typecheck clean.
+
 ## 2026-11-26 22:51 — frontend-agent — feat(web): hide Ask and Shifts; their routes redirect to /predictions
 - `idt/app/web/src/components/AppShell.tsx`: Shifts [S] and Ask [A] are removed from the Predictions nav group.
 - `idt/app/web/src/main.tsx`: `/predictions/shifts`, `/predictions/ask`, `/shifts` and `/ask` redirect to `/predictions` (dropping the query string). `pages/Shifts.tsx` and `pages/Ask.tsx` stay in the tree, unrouted.

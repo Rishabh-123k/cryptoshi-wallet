@@ -154,7 +154,10 @@ export function SettlementNotice({
     succeeded: { tone: "border-up/40 bg-up/10", message: success },
     failed: { tone: "border-down/40 bg-down/10", message: failure || "It didn't go through. Nothing moved." },
     timed_out: { tone: "border-warn-edge bg-warn-bg", message: "Still pending after a minute. Check Activity for the final status." },
-    dry_run: { tone: "border-warn-edge bg-warn-bg", message: "Dry run: nothing was signed or sent. The trade and its evidence are in your journal." },
+    dry_run: {
+      tone: "border-warn-edge bg-warn-bg",
+      message: "Simulated (dry run): nothing was signed or sent and no funds moved. It's in your journal, labelled simulated.",
+    },
   }[state];
   const { tone, message } = outcome;
   return (
