@@ -1,3 +1,4 @@
+import { isStableCash } from "../../shared/validation.ts";
 import { describe, expect, it } from "vitest";
 import { centsToUsd, jarCreateSchema, jarMoveSchema, jarPatchSchema, jarTotals, toCents } from "../../shared/validation.ts";
 import { freeCashOnChain, jarDip, jarProgress } from "./format.ts";
@@ -47,5 +48,14 @@ describe("jar-aware tickets", () => {
     expect(jarProgress("50", "200")).toBe(0.25);
     expect(jarProgress("250", "200")).toBe(1);
     expect(jarProgress("50", null)).toBeNull();
+  });
+});
+
+describe("isStableCash", () => {
+  it("treats USDC, PYUSD and flagged stables as cash, and volatile tokens as not", () => {
+    expect(isStableCash({ symbol: "USDC" })).toBe(true);
+    expect(isStableCash({ symbol: "pyusd" })).toBe(true);
+    expect(isStableCash({ symbol: "XYZUSD", stable: true })).toBe(true);
+    expect(isStableCash({ symbol: "CBBTC", stable: false })).toBe(false);
   });
 });

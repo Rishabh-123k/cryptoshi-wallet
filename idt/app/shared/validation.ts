@@ -9,7 +9,14 @@ export function isAddressOn(chain: string | null, address: string): boolean {
 export const POSITIVE_DECIMAL = /^(?=.*[1-9])\d+(\.\d+)?$/;
 export const HEX_SCALAR = /^[0-9a-f]{64}$/i;
 
-// ---- Jars: named pots of cash set aside from the wallet's USDC (a ledger allocation, nothing moves on-chain) ----
+// ---- Cash: every dollar stablecoin in the wallet counts as cash (USDC, PYUSD, …). Trades still settle in USDC. ----
+export const STABLE_CASH_SYMBOLS = new Set(["USDC", "PYUSD", "USDT", "USDG"]);
+
+export function isStableCash(b: { symbol: string; stable?: boolean }): boolean {
+  return b.stable === true || STABLE_CASH_SYMBOLS.has(b.symbol.toUpperCase());
+}
+
+// ---- Jars: named pots of cash set aside from the wallet's stablecoin cash (a ledger allocation, nothing moves on-chain) ----
 
 // Whole cents only: "12", "12.5" or "12.50".
 export const USD_AMOUNT = /^\d{1,9}(\.\d{1,2})?$/;

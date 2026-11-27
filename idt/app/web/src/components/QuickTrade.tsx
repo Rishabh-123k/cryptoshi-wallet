@@ -139,7 +139,10 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
   const holding = balanceOf(portfolio.data?.balances, listing);
   const heldQty = holding && Number(holding.available) > 0 ? holding.available : undefined;
   const [side, setSide] = useState<Side>(initialSide === "sell" && !heldQty ? "buy" : initialSide);
-  const cash = holdings(portfolio.data, assets.data).find((h) => h.cash && h.chain === listing.chain);
+  const held = holdings(portfolio.data, assets.data);
+  const cash = held.find((h) => h.cash && h.chain === listing.chain);
+  // Other dollar stables count as cash, but a buy settles in USDC: point at converting them first.
+  const otherStable = held.filter((h) => h.stable && !h.cash && h.chain === listing.chain && Number(h.available) > 0);
   const ticket = useOrderTicket({ assetId: listing.id, side });
   const { quote, settlement, flow, executeError, canSubmit, confirm, retry, amount, setAmount, settled, q, priceEach, done } = ticket;
   const buy = side === "buy";
@@ -194,6 +197,12 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
               : "—"
             : `${tokenAmount(heldQty ?? "0", listing.symbol)} available${usdEstimate !== null ? ` · ≈ ${usd(usdEstimate)}` : ""}`}
         </span>
+        {buy && otherStable.length > 0 && (
+          <span className="text-center text-xs text-faint">
+            Trades settle in USDC. Your {otherStable.map((h) => `${usd(Number(h.available))} ${h.symbol}`).join(" and ")} counts as cash; sell it for USDC
+            from the wallet to trade with it.
+          </span>
+        )}
       </label>
 
       <div className={`grid gap-2 ${buy ? "grid-cols-4" : "grid-cols-3"}`}>

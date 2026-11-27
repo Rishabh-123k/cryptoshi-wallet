@@ -1,3 +1,4 @@
+import { STABLE_CASH_SYMBOLS } from "../../shared/validation.ts";
 import { POSITIVE_DECIMAL } from "../../shared/validation.ts";
 import type { AssetRow, BalanceItem, Portfolio, PortfolioBalance, TransactionDetail } from "./types.ts";
 
@@ -86,6 +87,8 @@ export interface Holding {
   available: string;
   chain: string | null;
   cash: boolean;
+  /** A dollar stablecoin (USDC, PYUSD, …): counted as cash, not as invested. */
+  stable: boolean;
   price: number | null;
   value: number | null;
   change: number | null;
@@ -108,6 +111,7 @@ export function holdings(portfolio: Portfolio | undefined, assets: AssetRow[] | 
       available: row.available,
       chain: row.chain,
       cash: asset?.cash ?? false,
+      stable: row.stable === true || STABLE_CASH_SYMBOLS.has(row.symbol.toUpperCase()),
       price,
       value: toRatio(row.value) ?? (price === null ? null : Number(row.total) * price),
       change: row.stable ? null : (toRatio(row.change_24h_pct, 100) ?? toRatio(asset?.change_24h)),

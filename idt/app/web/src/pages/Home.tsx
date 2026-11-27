@@ -142,7 +142,7 @@ export function Home() {
   const unpricedTotal = rows.reduce((sum, h) => sum + (h.value ?? 0), 0);
   const total = priced ? Number(priced.total_usd) : unpriced ? unpricedTotal : null;
   const jars = useJars();
-  const cashValue = rows.filter((r) => r.cash).reduce((sum, r) => sum + (r.value ?? Number(r.total)), 0);
+  const cashValue = rows.filter((r) => r.cash || r.stable).reduce((sum, r) => sum + (r.value ?? Number(r.total)), 0);
   const inJars = jars.data ? Number(jars.data.allocated_usd) : 0;
   const freeCash = jars.data ? Number(jars.data.available_usd) : cashValue;
   const invested = total === null ? null : Math.max(0, total - cashValue);

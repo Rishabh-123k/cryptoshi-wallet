@@ -3,6 +3,15 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 — main — feat(jars): count every dollar stablecoin (PYUSD too) as cash
+- `shared/validation.ts`: added `STABLE_CASH_SYMBOLS` (USDC, PYUSD, USDT, USDG) and `isStableCash`. A balance flagged `stable` also counts.
+- `server/routes/jars.ts`: jar cash is now all stablecoin cash, not just USDC. Jars draw on non-USDC stables first, so USDC, which trades settle in, stays free longest. The existing min(chain USDC, cash − allocated) in the ticket already gives that.
+- `web/src/format.ts`: `Holding.stable`. `pages/Home.tsx`: stables count as cash, not as invested. With the user's wallet, Invested is now $20.47 and Cash available is $17.00, where before they were $37.76 and $0.
+- `pages/Jars.tsx`: labels now read "Cash (USDC + PYUSD)" and "Not in jars" (PYUSD can't pay for a buy directly).
+- `components/QuickTrade.tsx`: a hint on buys that trades settle in USDC and that other stables on the chain must be sold for USDC first.
+- Tests: a route test that counts PYUSD toward the jar cash limit, and an `isStableCash` unit test. npm test 275/275, typecheck clean, screenshots checked.
+- Why: the user's $17 PYUSD wasn't usable for jars. The user approved counting it as cash.
+
 ## 2026-11-26 22:58 — frontend-agent — feat: Jars, named pots of cash set aside from the wallet's USDC (ledger only)
 - `idt/app/shared/validation.ts`: zod schemas `jarCreateSchema`, `jarPatchSchema`, `jarMoveSchema` (dollar amounts with at most 2 decimals, more than 0; hex colour; ISO date). Also `toCents`/`centsToUsd`, `jarTotals` and `MAX_JARS` (20).
 - `idt/app/server/customers.ts`: `jars[]` on the customer record (amounts in integer cents), with `addJar`, `updateJar` and `removeJar`, using the same atomic JSON write as the watchlist and address book.

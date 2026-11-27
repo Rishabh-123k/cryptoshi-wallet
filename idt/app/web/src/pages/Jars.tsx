@@ -47,7 +47,7 @@ function CreateJar({ freeUsd }: { freeUsd: number }) {
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex flex-col gap-1">
         <h2 className="m-0 text-[17px] font-bold">New jar</h2>
-        <span className="text-[13px] text-muted">Set cash aside for something. It stays in your wallet as USDC, just out of your trading cash.</span>
+        <span className="text-[13px] text-muted">Set cash aside for something. It stays in your wallet as cash (USDC or PYUSD), just out of your trading cash.</span>
       </div>
       <form onSubmit={onSubmit} className="m-0 grid grid-cols-[64px_1fr] gap-3">
         <label className="flex flex-col gap-1.5 text-[12px] text-muted">
@@ -231,7 +231,7 @@ export function Jars() {
         <>
           <Card className="grid grid-cols-3 gap-5 p-6">
             <div className="flex flex-col gap-1">
-              <Label>Cash (USDC)</Label>
+              <Label>Cash (USDC + PYUSD)</Label>
               <Mono className="text-[24px]">{usd(d.cash_usd)}</Mono>
             </div>
             <div className="flex flex-col gap-1">
@@ -239,7 +239,7 @@ export function Jars() {
               <Mono className="text-[24px]">{usd(d.allocated_usd)}</Mono>
             </div>
             <div className="flex flex-col gap-1">
-              <Label>Free to trade</Label>
+              <Label>Not in jars</Label>
               <Mono className="text-[24px] text-up">{usd(d.available_usd)}</Mono>
             </div>
           </Card>

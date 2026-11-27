@@ -4,6 +4,7 @@ import {
   jarCreateSchema,
   jarMoveSchema,
   jarPatchSchema,
+  isStableCash,
   jarTotals,
   MAX_JARS,
   toCents,
@@ -15,8 +16,10 @@ import { ApiError, parseJson } from "../http.ts";
 import { gatewayUserId, requireCustomer, type AppEnv } from "../session.ts";
 
 /**
- * Jars are a ledger allocation over the wallet's USDC: nothing moves on-chain. The invariant is checked whenever
- * money goes into a jar: total allocations may never exceed the USDC cash across chains.
+ * Jars are a ledger allocation over the wallet's stablecoin cash (USDC, PYUSD, …): nothing moves on-chain. The
+ * invariant is checked whenever money goes into a jar: total allocations may never exceed that cash across chains.
+ * Jars draw on non-USDC stables first, so USDC (what trades settle in) stays free for trading as long as possible;
+ * the web ticket's min(chain USDC, cash − allocated) gives exactly that.
  *
  * Cash can still drop below what's allocated afterwards (a trade or send spends it). Allocations are then left as
  * they are, never shrunk silently, and the response flags `over_allocated_usd` (and each jar's `covered_usd`, its
@@ -55,10 +58,10 @@ export function jarsSummary(list: Jar[], cashCents: number) {
 const notFound = () => new ApiError(404, "not_found", "no such jar");
 
 export function jarRoutes({ gateway }: AppDeps) {
-  // Spendable USDC across every chain (held funds in open orders don't count).
+  // Spendable stablecoin cash across every chain (held funds in open orders don't count).
   async function cashCents(customer: Customer): Promise<number> {
     const { data } = await gateway.balances(gatewayUserId(customer));
-    return data.filter((b) => b.symbol.toUpperCase() === "USDC").reduce((sum, b) => sum + toCents(b.available), 0);
+    return data.filter(isStableCash).reduce((sum, b) => sum + toCents(b.available), 0);
   }
 
   function insufficient(wantCents: number, availableCents: number): ApiError {

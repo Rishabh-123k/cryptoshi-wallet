@@ -1461,6 +1461,21 @@ describe("jars", () => {
     expect(await drain.json()).toMatchObject({ code: "insufficient_jar" });
   });
 
+  it("counts every dollar stablecoin (PYUSD too) as cash, not just USDC", async () => {
+    gateway.balances.mockResolvedValue({
+      data: [
+        { symbol: "PYUSD", chain: "solana", total: "17", available: "17", stable: false },
+        { symbol: "USDC", chain: "base", total: "3", available: "3", stable: true },
+        { symbol: "CBBTC", chain: "base", total: "0.0002", available: "0.0002", stable: false },
+      ],
+    } as unknown as Awaited<ReturnType<Gateway["balances"]>>);
+    const created = await send("POST", "/api/jars", { name: "Holiday", initial_usd: "15" });
+    expect(created.status).toBe(201);
+    const list = (await (await get("/api/jars", cookie)).json()) as Summary;
+    expect(list).toMatchObject({ cash_usd: "20.00", allocated_usd: "15.00", available_usd: "5.00" });
+    expect((await send("POST", "/api/jars", { name: "Car", initial_usd: "5.01" })).status).toBe(422);
+  });
+
   it("flags jars as over-allocated when cash later drops, without shrinking them", async () => {
     const jar = (await (await send("POST", "/api/jars", { name: "Rent", initial_usd: "80" })).json()) as { id: string };
     gateway.balances.mockResolvedValue({
