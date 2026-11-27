@@ -1,8 +1,19 @@
 import { CrowdVsMarket, SentimentChip } from "../components/sentiment.tsx";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router";
-import { ApiError, isPriceMoved, useAssets, usePortfolio } from "../api.ts";
+import { Link, useSearchParams } from "react-router";
+import {
+  ApiError,
+  isPriceMoved,
+  tradeErrorTitle,
+  useAssets,
+  useCancelOrder,
+  useExecuteCancel,
+  useMarketDetail,
+  useOpenOrders,
+  usePortfolio,
+  useStocks,
+} from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import {
   AssetTile,
@@ -18,9 +29,9 @@ import {
   Stat,
   TextButton,
 } from "../components/ui.tsx";
-import { chainName, fractionOf, holdings, isPositiveDecimal, sanitizeDecimal, tokenAmount, toRatio, usd, type Holding } from "../format.ts";
+import { chainName, issuerLabel, fractionOf, holdings, isPositiveDecimal, relativeTime, sanitizeDecimal, tokenAmount, toRatio, usd, type Holding } from "../format.ts";
 import { useDebounced, useNow, usePreparedFlow } from "../hooks.ts";
-import type { AssetRow, OrderDetail, PreparedOrder } from "../types.ts";
+import type { AssetRow, CancelResult, CatalogListing, OpenOrder, OrderDetail, PreparedOrder } from "../types.ts";
 import {
   EVIDENCE_ASSET,
   etDate,
@@ -42,37 +53,112 @@ const ORDER_TERMINAL = ["complete", "failed", "canceled"] as const;
 const BUY_CHIPS = ["10", "25", "50"];
 const SELL_CHIPS = [25, 50, 75];
 
-function TokenList({ tokens, selected, onSelect }: { tokens: AssetRow[]; selected?: string; onSelect: (assetId: string) => void }) {
+/** A catalog stock listing in the shape the ticket trades. */
+export function stockRow(l: CatalogListing): AssetRow {
+  return {
+    asset_id: l.id,
+    symbol: l.symbol,
+    name: l.name,
+    chain: l.chain,
+    icon: l.icon,
+    price: l.price ?? null,
+    change_24h: l.change_24h ?? null,
+    as_of: l.as_of ?? null,
+    cash: false,
+  };
+}
+
+function TokenButton({ token, active, onClick, detail }: { token: AssetRow; active: boolean; onClick: () => void; detail?: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`flex cursor-pointer items-center gap-3 rounded-[14px] border p-3 text-left text-text ${
+        active ? "border-accent bg-line" : "border-transparent bg-transparent hover:bg-hover"
+      }`}
+    >
+      <AssetTile symbol={token.symbol} icon={token.icon} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-bold">{token.name}</span>
+        <span className="text-[13px] text-muted">
+          {token.symbol} · {detail ?? chainName(token.chain)}
+        </span>
+      </span>
+      <span className="flex flex-col items-end gap-0.5">
+        <Mono className="text-sm">{usd(token.price)}</Mono>
+        <PriceChange ratio={toRatio(token.change_24h)} className="text-xs" />
+      </span>
+    </button>
+  );
+}
+
+function StockResults({ q, selected, onPick }: { q: string; selected?: string; onPick: (l: CatalogListing) => void }) {
+  const stocks = useStocks({ q, orderable: true, page_size: 8 });
+  // One row per tradeable listing, so AAPLX and AAPLON can both be picked.
+  const listings = (stocks.data?.data ?? []).flatMap((g) => g.listings.filter((l) => l.orderable));
+  return (
+    <>
+      {stocks.isPending && <Spinner label="Searching stocks" />}
+      {stocks.error && <span className="text-xs text-down">{stocks.error.message}</span>}
+      {listings.map((l) => (
+        <TokenButton
+          key={l.id}
+          token={stockRow(l)}
+          active={l.id === selected}
+          onClick={() => onPick(l)}
+          detail={`${issuerLabel(l.issuer)} · ${chainName(l.chain)}`}
+        />
+      ))}
+      {stocks.data && listings.length === 0 && <span className="mx-1.5 text-sm text-muted">No tradeable stock matches “{q}”.</span>}
+    </>
+  );
+}
+
+function TokenList({
+  tokens,
+  stock,
+  selected,
+  onSelect,
+  onPickStock,
+}: {
+  tokens: AssetRow[];
+  stock?: AssetRow;
+  selected?: string;
+  onSelect: (assetId: string) => void;
+  onPickStock: (l: CatalogListing) => void;
+}) {
+  const [search, setSearch] = useState("");
+  const q = useDebounced(search.trim(), 300);
   return (
     <Card className="flex max-h-[720px] flex-col gap-1.5 overflow-y-auto p-[18px]">
-      <h2 className="m-0 mb-2 ml-1.5 text-[17px] font-bold">Tokens</h2>
-      {tokens.map((token) => {
-        const active = token.asset_id === selected;
-        return (
-          <button
-            key={token.asset_id}
-            type="button"
-            aria-pressed={active}
-            onClick={() => onSelect(token.asset_id)}
-            className={`flex cursor-pointer items-center gap-3 rounded-[14px] border p-3 text-left text-text ${
-              active ? "border-accent bg-line" : "border-transparent bg-transparent hover:bg-line/60"
-            }`}
-          >
-            <AssetTile symbol={token.symbol} icon={token.icon} />
-            <span className="flex flex-1 flex-col gap-0.5">
-              <span className="text-[15px] font-bold">{token.name}</span>
-              <span className="text-[13px] text-muted">
-                {token.symbol} · {chainName(token.chain)}
-              </span>
-            </span>
-            <span className="flex flex-col items-end gap-0.5">
-              <Mono className="text-sm">{usd(token.price)}</Mono>
-              <PriceChange ratio={toRatio(token.change_24h)} className="text-xs" />
-            </span>
-          </button>
-        );
-      })}
-      <p className="mx-1.5 mt-2 mb-0 text-[13px] text-faint">Tokens on Solana and Base. Your cash is held as USDC on each network.</p>
+      <input
+        type="search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search stocks, e.g. AAPL"
+        aria-label="Search tokenised stocks"
+        className="mb-2 h-10 border border-edge bg-raised px-3 font-mono text-[13px] text-text outline-none focus:border-muted"
+      />
+      {q ? (
+        <StockResults q={q} selected={selected} onPick={(l) => { onPickStock(l); setSearch(""); }} />
+      ) : (
+        <>
+          {stock && (
+            <>
+              <h2 className="m-0 mb-1 ml-1.5 text-[13px] font-bold text-muted">Stock</h2>
+              <TokenButton token={stock} active={stock.asset_id === selected} onClick={() => onSelect(stock.asset_id)} />
+            </>
+          )}
+          <h2 className="m-0 mt-1 mb-1 ml-1.5 text-[13px] font-bold text-muted">Crypto</h2>
+          {tokens.map((token) => (
+            <TokenButton key={token.asset_id} token={token} active={token.asset_id === selected} onClick={() => onSelect(token.asset_id)} />
+          ))}
+        </>
+      )}
+      <p className="mx-1.5 mt-2 mb-0 text-[13px] text-faint">
+        Crypto and tokenised stocks on Solana and Base. Your cash is held as USDC on each network. Stocks take market orders only.
+      </p>
     </Card>
   );
 }
@@ -266,6 +352,7 @@ function Ticket({
   evidence,
   selection,
   dryRun,
+  needsEvidence,
 }: {
   token: AssetRow;
   side: Side;
@@ -275,6 +362,8 @@ function Ticket({
   evidence?: Evidence;
   selection: Selection;
   dryRun: boolean;
+  // BTC/ETH tokens journal against ladder evidence; any other token executes with just the confirm token.
+  needsEvidence: boolean;
 }) {
   const [amount, setAmount] = useState("");
   const settled = useDebounced(amount, 400);
@@ -287,7 +376,10 @@ function Ticket({
     terminal: ORDER_TERMINAL,
     success: "complete",
     refresh: true,
-    executeBody: (prepared) => ({
+    executeBody: (prepared) =>
+      prepared.confirm.evidence_required === false
+        ? { confirm_token: prepared.confirm.token, rationale: selection.rationale.trim() || undefined }
+        : {
       confirm_token: prepared.confirm.token,
       evidence: {
         version: prepared.confirm.evidence_version,
@@ -296,11 +388,13 @@ function Ticket({
         cited_post_ids: selection.postIds.filter((id) => evidence?.event?.posts.some((p) => p.post_id === id)),
         rationale: selection.rationale.trim() || undefined,
       },
-    }),
+    },
   });
   const confirmInfo = quote.data?.confirm;
   const evidenceMatches = !!confirmInfo?.evidence_version && confirmInfo.evidence_version === evidence?.version;
-  const blocker = !snapshot
+  const blocker = !needsEvidence
+    ? null
+    : !snapshot
     ? "Pick the ladder your trade is about."
     : !selection.reviewed
       ? "Tick the review box in the evidence panel."
@@ -448,6 +542,74 @@ function Ticket({
   );
 }
 
+function OpenOrderRow({ order }: { order: OpenOrder }) {
+  const cancel = useCancelOrder();
+  const sign = useExecuteCancel();
+  const result: CancelResult | undefined = cancel.data;
+  const err = cancel.error ?? sign.error;
+  const symbol = order.asset_symbol ?? order.base_asset;
+  return (
+    <div className="grid grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1.4fr)] items-center gap-3 border-b border-line py-3 text-sm">
+      <span className="flex flex-col gap-0.5">
+        <span className="font-bold capitalize">
+          {order.side} {symbol}
+        </span>
+        <span className="text-xs text-muted">
+          {order.type ?? "market"} · {relativeTime(order.created_at)}
+        </span>
+      </span>
+      <Mono className="text-right">{tokenAmount(order.qty)}{order.qty_unit === "quote" ? " USD" : ` ${symbol}`}</Mono>
+      <Mono className="text-right text-muted">{order.price ? usd(order.price) : "market"}</Mono>
+      <span className="text-amber capitalize">{order.status.replace("_", " ")}</span>
+      <span className="flex flex-col items-end gap-1">
+        {result?.status === "awaiting_signature" ? (
+          <Button
+            variant="secondary"
+            className="h-8 px-3 text-xs"
+            disabled={sign.isPending || sign.isSuccess}
+            onClick={() => sign.mutate({ orderId: order.order_id, token: result.confirm.token })}
+          >
+            {sign.isSuccess ? "Cancel sent" : "Sign cancel"}
+          </Button>
+        ) : (
+          <Button
+            variant="secondary"
+            className="h-8 px-3 text-xs"
+            disabled={cancel.isPending || result !== undefined}
+            onClick={() => cancel.mutate(order.order_id)}
+          >
+            {cancel.isPending ? "Cancelling…" : "Cancel"}
+          </Button>
+        )}
+        {result?.status === "dry_run" && <span className="text-right text-xs text-amber">{result.message}</span>}
+        {result?.status === "cancel_requested" && <span className="text-xs text-muted">Cancel requested.</span>}
+        {err && (
+          <span role="alert" className="text-right text-xs text-down">
+            {tradeErrorTitle(err) ? `${tradeErrorTitle(err)}: ` : ""}
+            {err.message}
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+function OpenOrders() {
+  const orders = useOpenOrders();
+  const rows = orders.data?.data ?? [];
+  return (
+    <Card className="flex flex-col px-[26px] py-[22px]">
+      <h2 className="m-0 mb-2 text-[17px] font-bold">Open orders</h2>
+      {orders.isPending && <Spinner />}
+      {orders.error && <Banner tone="error">{orders.error.message}</Banner>}
+      {rows.map((o) => (
+        <OpenOrderRow key={o.order_id} order={o} />
+      ))}
+      {orders.data && rows.length === 0 && <p className="m-0 text-sm text-muted">No open orders. Market orders usually fill straight away.</p>}
+    </Card>
+  );
+}
+
 function Chip({ active, disabled, onClick, children }: { active: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
   return (
     <button
@@ -470,13 +632,23 @@ export function Trade() {
 
   const tokens = assets.data?.filter((a) => !a.cash) ?? [];
   const side: Side = params.get("side") === "sell" ? "sell" : "buy";
-  const token = tokens.find((t) => t.asset_id === params.get("asset")) ?? tokens[0];
+  const crypto = tokens.find((t) => t.asset_id === params.get("asset"));
+  // A stock comes in as ?symbol=AAPLX (from the picker or an asset page); its listing is read from the catalog.
+  const stockSymbol = crypto ? "" : (params.get("symbol") ?? "");
+  const stockDetail = useMarketDetail(stockSymbol, "24h", stockSymbol !== "");
+  const stockListing = stockDetail.data?.orderable && stockDetail.data.asset_class === "stock" ? stockDetail.data : undefined;
+  const stock = stockListing ? stockRow(stockListing) : undefined;
+  const stockError =
+    stockDetail.error ?? (stockDetail.data && !stockListing ? new Error(`${stockDetail.data.symbol} can't be traded here: ${stockDetail.data.unavailable_reason ?? "not orderable"}`) : null);
+  const token = crypto ?? stock ?? (stockSymbol && !stockError ? undefined : tokens[0]);
   const rows = holdings(portfolio.data, assets.data);
   const position = rows.find((h) => h.symbol === token?.symbol && h.chain === token.chain);
   const cash = rows.find((h) => h.cash && h.chain === token?.chain);
 
-  function select(next: { asset?: string; side?: Side }) {
-    setParams({ asset: next.asset ?? token?.asset_id ?? "", side: next.side ?? side }, { replace: true });
+  function select(next: { asset?: string; symbol?: string; side?: Side }) {
+    const asset = next.asset ?? token?.asset_id ?? "";
+    const symbol = next.symbol ?? (asset === stock?.asset_id ? stock.symbol : undefined);
+    setParams({ asset, ...(symbol ? { symbol } : {}), side: next.side ?? side }, { replace: true });
   }
 
   const evidenceAsset = token ? EVIDENCE_ASSET[token.symbol.toUpperCase()] : undefined;
@@ -511,13 +683,24 @@ export function Trade() {
         </Banner>
       )}
       {assets.error && <Banner tone="error">{assets.error.message}</Banner>}
+      {stockError && (
+        <Banner tone="error" title="Couldn't open that stock">
+          {stockError.message}
+        </Banner>
+      )}
       {evidence.error && <Banner tone="error" title="Evidence unavailable">{evidence.error.message}</Banner>}
       {!token ? (
         <Spinner />
       ) : (
         <div className="grid flex-1 grid-cols-[0.8fr_1.05fr_1.25fr] items-start gap-5">
           <div className="flex flex-col gap-4">
-            <TokenList tokens={tokens} selected={token.asset_id} onSelect={(asset) => select({ asset })} />
+            <TokenList
+              tokens={tokens}
+              stock={stock}
+              selected={token.asset_id}
+              onSelect={(asset) => select({ asset })}
+              onPickStock={(l) => select({ asset: l.id, symbol: l.symbol })}
+            />
             <Card className="flex flex-col gap-3 p-[18px]">
               <Stat
                 label={`Your ${token.symbol}`}
@@ -540,14 +723,21 @@ export function Trade() {
             evidence={ev}
             selection={effective}
             dryRun={guard.data?.dry_run ?? true}
+            needsEvidence={evidenceAsset !== undefined}
           />
           {evidenceAsset ? (
             <EvidencePanel asset={evidenceAsset} evidence={ev} selection={effective} onChange={setSelection} loading={evidence.isPending} />
           ) : (
-            <Banner title="No evidence for this token">cryptoshi only trades BTC and ETH, the assets with prediction-market ladders.</Banner>
+            <Banner title={stock ? "Tokenised stock" : "No ladder evidence for this token"}>
+              {stock
+                ? `${token.symbol} trades as a market order on ${chainName(token.chain)}. Stocks may not quote outside market hours, and True Markets restricts stock trading in some countries; under dry run those orders are simulated.`
+                : `Only BTC and ETH have prediction-market ladders to cite. ${token.symbol} trades are journaled without evidence.`}{" "}
+              <Link to={`/asset/${encodeURIComponent(token.symbol)}`}>Open {token.symbol}</Link>
+            </Banner>
           )}
         </div>
       )}
+      <OpenOrders />
     </Page>
   );
 }

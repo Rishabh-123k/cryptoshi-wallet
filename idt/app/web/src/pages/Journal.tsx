@@ -2,9 +2,46 @@ import { AlignmentNote } from "../components/sentiment.tsx";
 import { ExternalLink } from "lucide-react";
 import { Link } from "react-router";
 import { Page } from "../components/AppShell.tsx";
-import { Banner, ButtonLink, Card, Label, Spinner } from "../components/ui.tsx";
-import { usd } from "../format.ts";
-import { etDate, etDateLabel, etStamp, pct, price, useJournal, venueMeta, type JournalEntry } from "../idt.ts";
+import { Badge, Banner, ButtonLink, Card, Label, Spinner } from "../components/ui.tsx";
+import { cents, contractLabel, usd, viewProb } from "../format.ts";
+import { etDate, etDateLabel, etStamp, pct, price, SOURCE_META, useJournal, venueMeta, type JournalEntry, type JournalView } from "../idt.ts";
+
+const OUTCOME_TONE = { open: "neutral", won: "up", lost: "down", unresolved: "amber" } as const;
+
+function ViewCard({ view, symbol }: { view: JournalView; symbol: string }) {
+  const o = view.outcome;
+  const entry = o?.entry_cents ?? Math.round(viewProb(view.side, view.prob) * 100);
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-line px-3.5 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <Label>View</Label>
+        <span className="flex items-center gap-2">
+          <Badge tone={view.source === "market" ? "info" : "model"} title={SOURCE_META[view.source].detail}>
+            {view.source}
+          </Badge>
+          <Badge tone={OUTCOME_TONE[o?.status ?? "open"]}>{o?.status ?? "open"}</Badge>
+        </span>
+      </div>
+      <span className={`text-sm font-bold ${view.side === "yes" ? "text-up" : "text-down"}`}>
+        {view.side.toUpperCase()} · {contractLabel(view.underlying, view.strike, view.resolves_at)}
+      </span>
+      <span className="font-mono text-xs text-muted">
+        entry {cents(entry)} · traded {symbol}
+        {o?.price_at_resolution !== undefined && ` · closed at ${usd(o.price_at_resolution)} (${o.above ? "above" : "not above"})`}
+        {o?.pnl_cents !== undefined && (
+          <span className={o.pnl_cents >= 0 ? "text-up" : "text-down"}>
+            {" "}
+            · {o.pnl_cents >= 0 ? "+" : "−"}
+            {cents(Math.abs(o.pnl_cents))} per contract
+          </span>
+        )}
+      </span>
+      <span className="text-xs text-faint">
+        {o?.status === "open" ? `Resolves ${etStamp(view.resolves_at)} against True Markets spot.` : o?.reason ?? `Resolved ${etStamp(view.resolves_at)}.`}
+      </span>
+    </div>
+  );
+}
 
 const STATUS_TONE: Record<string, string> = {
   complete: "text-up border-up/40",
@@ -14,7 +51,7 @@ const STATUS_TONE: Record<string, string> = {
   canceled: "text-muted border-edge",
 };
 
-function Thesis({ t, asset, side }: { t: JournalEntry["thesis"]; asset: string; side: "buy" | "sell" }) {
+function Thesis({ t, asset, side }: { t: NonNullable<JournalEntry["thesis"]>; asset: string; side: "buy" | "sell" }) {
   if (t.level === null || t.p_at_trade === null) return <span className="text-sm text-muted">No P(above spot) recorded for this ladder.</span>;
   const delta = t.p_latest !== null ? t.p_latest - t.p_at_trade : null;
   // A buy is a bet the price finishes higher; a sell is the opposite.
@@ -44,14 +81,14 @@ function Thesis({ t, asset, side }: { t: JournalEntry["thesis"]; asset: string; 
 }
 
 function Entry({ e }: { e: JournalEntry }) {
-  const v = venueMeta(e.venue);
+  const v = venueMeta(e.venue ?? "");
   const posts = e.evidence?.event?.posts.filter((p) => e.cited_post_ids.includes(p.post_id)) ?? [];
   return (
     <Card className="flex flex-col gap-4 p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
           <span className="text-[15px] font-bold capitalize">
-            {e.side} {usd(e.usd_amount)} of {e.asset}
+            {e.view ? `${e.view.side.toUpperCase()} view · ${usd(e.usd_amount)} ${e.side} of ${e.symbol ?? e.asset}` : `${e.side} ${usd(e.usd_amount)} of ${e.symbol ?? e.asset}`}
           </span>
           <span className="text-xs text-faint">
             {etStamp(e.created_at)} · trade <span className="font-mono">{e.trade_id.slice(0, 8)}</span>
@@ -71,6 +108,9 @@ function Entry({ e }: { e: JournalEntry }) {
       {e.rationale && <p className="m-0 rounded-xl border border-line px-3.5 py-2.5 text-sm text-text">“{e.rationale}”</p>}
       {e.error && <span className="text-xs text-down">{e.error}</span>}
 
+      {e.view && <ViewCard view={e.view} symbol={e.symbol ?? e.asset} />}
+
+      {e.snapshot_id && e.resolution_at && e.thesis && (
       <div className="grid grid-cols-2 gap-4">
         <div className="flex flex-col gap-2">
           <Label>Thesis ladder</Label>
@@ -79,7 +119,8 @@ function Entry({ e }: { e: JournalEntry }) {
             {v.label} · {etDateLabel(etDate(e.resolution_at))}
           </span>
           <span className="text-xs text-faint">
-            snapshot <span className="font-mono">{e.snapshot_id.slice(0, 8)}</span> · {etStamp(e.snapshot_taken_at)}
+            snapshot <span className="font-mono">{e.snapshot_id.slice(0, 8)}</span>
+            {e.snapshot_taken_at && ` · ${etStamp(e.snapshot_taken_at)}`}
           </span>
         </div>
         <div className="flex flex-col gap-2">
@@ -87,12 +128,13 @@ function Entry({ e }: { e: JournalEntry }) {
           <Thesis t={e.thesis} asset={e.asset} side={e.side} />
         </div>
       </div>
+      )}
 
       {e.evidence?.event && (
         <div className="flex flex-col gap-2">
           <Label>
             Shift on record ·{" "}
-            <Link to={`/shifts?event=${encodeURIComponent(e.evidence.event.event_id)}&asset=${e.asset}`} className="normal-case tracking-normal">
+            <Link to={`/predictions/shifts?event=${encodeURIComponent(e.evidence.event.event_id)}&asset=${e.asset}`} className="normal-case tracking-normal">
               open in Shifts
             </Link>
           </Label>
@@ -127,7 +169,7 @@ function Entry({ e }: { e: JournalEntry }) {
 export function Journal() {
   const journal = useJournal();
   return (
-    <Page title="Journal" subtitle="Every trade with the snapshot, shift and posts behind it, and how that view has held up since.">
+    <Page title="Journal" subtitle="Every trade with the evidence behind it, every YES/NO view with its outcome, and how each has held up since.">
       {journal.error && <Banner tone="error" title="Couldn't load the journal">{journal.error.message}</Banner>}
       {journal.isPending && <Spinner label="Loading trades from Snowflake" />}
       {journal.data && journal.data.length === 0 && (

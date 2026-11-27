@@ -66,17 +66,31 @@ export interface Quote {
   fee_asset: string;
 }
 
+export interface TradeView {
+  underlying: string;
+  strike: number;
+  side: "yes" | "no";
+  prob: number;
+  resolves_at: string;
+  source: "market" | "model";
+}
+
 export interface PreparedOrder {
   order_id: string;
   status: string;
+  side?: "buy" | "sell";
+  amount?: string;
   quote?: Quote;
   prepared_at: string;
-  simulated: { reason: string; source: string } | null;
+  simulated: { reason: string; code?: string | null; source: string } | null;
+  view?: TradeView | null;
   confirm: {
     token: string;
     expires_at: string;
-    evidence_asset: string;
+    evidence_asset: string | null;
     evidence_version: string | null;
+    // Only BTC/ETH tokens carry ladder evidence; every other order executes with just the confirm token.
+    evidence_required?: boolean;
     usd_amount: number;
   };
 }
@@ -84,9 +98,18 @@ export interface PreparedOrder {
 export interface OrderDetail {
   order_id: string;
   asset_symbol?: string;
+  asset_id?: string;
   base_asset: string;
+  quote_asset?: string;
+  type?: string;
   side: "buy" | "sell";
+  price?: string | null;
   qty: string;
+  qty_unit?: string;
+  leaves_qty?: string;
+  fee?: string;
+  venue?: string;
+  tx_hash?: string;
   executed_qty: string;
   executed_vwap: string;
   status: string;
@@ -106,6 +129,11 @@ export interface PreparedTransfer {
 export interface TransferDetail {
   id: string;
   status: string;
+  // "in" is a deposit another wallet sent; "out" is a send from this wallet.
+  direction?: "in" | "out";
+  fee?: string;
+  received?: string;
+  tx_hash?: string;
   asset_symbol: string;
   chain: string | null;
   to: string;
@@ -116,13 +144,19 @@ export interface TransferDetail {
   created_at: string;
 }
 
+export type TransactionKind = "buy" | "sell" | "deposit" | "send" | "ramp" | "order";
+
 export interface TransactionDetail {
   id: string;
   type: "order" | "transfer" | "ramp";
+  kind?: TransactionKind;
   asset_flow: "in" | "out";
-  status: "pending" | "completed" | "failed" | "canceled";
+  status: "pending" | "active" | "completed" | "failed" | "canceled";
   created_at: string;
+  completed_at?: string | null;
   qty: string | null;
+  asset_id?: string | null;
+  tx_hash?: string | null;
   asset_symbol: string | null;
   explorer_url: string | null;
   failure_reason: string | null;
@@ -134,3 +168,109 @@ export interface Page<T> {
   data: T[];
   pagination: { next_cursor: string | null; limit: number };
 }
+
+export type Issuer = "xstocks" | "ondo" | "coinbase" | "robinhood";
+
+export interface CatalogListing {
+  id: string;
+  symbol: string;
+  name: string;
+  issuer: Issuer | null;
+  chain: string | null;
+  venue: string;
+  asset_class: "stock" | "crypto";
+  order_types: string[];
+  underlying: string;
+  economic_asset_id: string | null;
+  icon: string | null;
+  decimals: number;
+  orderable: boolean;
+  unavailable_reason: string | null;
+  price?: string | null;
+  change_24h?: string | null;
+  as_of?: string | null;
+}
+
+export interface StockGroup {
+  underlying: string;
+  name: string;
+  price: string | null;
+  change_24h: string | null;
+  headline_symbol: string;
+  orderable: boolean;
+  issuers: Issuer[];
+  listings: CatalogListing[];
+}
+
+export interface StocksPage {
+  page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
+  data: StockGroup[];
+}
+
+export interface Candle {
+  t: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume?: string;
+}
+
+export type CandleWindow = "24h" | "7d" | "30d" | "90d" | "1y";
+
+export interface MarketDetail extends CatalogListing {
+  watchlisted: boolean;
+  summary: { interval: string; openPrice: string; closePrice: string; highPrice: string; lowPrice: string }[];
+  candles: { window: CandleWindow; resolution: string; available: boolean; data: Candle[] };
+  listings: CatalogListing[];
+}
+
+export interface PriceTick {
+  price: string | null;
+  change_24h: string | null;
+  as_of: string | null;
+}
+
+export type PriceMap = Record<string, PriceTick | undefined>;
+
+export interface WatchItem extends Partial<PriceTick> {
+  symbol: string;
+  added_at: string;
+  name: string | null;
+  underlying: string;
+  asset_class: "stock" | "crypto" | null;
+  asset_id: string | null;
+}
+
+export interface Contact {
+  id: string;
+  label: string;
+  address: string;
+  chain_family: "solana" | "evm";
+  created_at: string;
+  updated_at: string;
+}
+
+export type HistoryWindow = "24h" | "7d" | "30d" | "90d";
+
+export interface PortfolioHistory {
+  window: HistoryWindow;
+  resolution: string;
+  basis: "current_holdings";
+  points: { t: string; value_usd: string }[];
+  change_usd: string;
+  change_pct: string | null;
+  unpriced: string[];
+}
+
+export interface OpenOrder extends OrderDetail {
+  explorer_url?: string;
+}
+
+export type CancelResult =
+  | { order_id: string; status: "dry_run"; needs_signature: false; message: string }
+  | { order_id: string; status: "cancel_requested"; needs_signature: false }
+  | { order_id: string; status: "awaiting_signature"; needs_signature: true; confirm: { token: string; expires_at: string } };

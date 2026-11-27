@@ -1,5 +1,9 @@
+import { useMemo, useState } from "react";
 import { Link } from "react-router";
-import { useAssets, useMe, usePortfolio, useTransactions } from "../api.ts";
+import { useAssets, useMe, usePortfolio, usePortfolioHistory, useTransactions } from "../api.ts";
+import { TimeSeriesChart } from "../components/charts.tsx";
+import { Segmented } from "../components/controls.tsx";
+import type { HistoryWindow } from "../types.ts";
 import { Page } from "../components/AppShell.tsx";
 import { AssetTile, Banner, ButtonLink, Card, GridHorizon, Label, Mono, PriceChange, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
 import { chainName, describeTransaction, holdings, percent, relativeTime, signedUsd, tokenAmount, toRatio, usd } from "../format.ts";
@@ -8,6 +12,45 @@ function greeting(hour = new Date().getHours()): string {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
   return "Good evening";
+}
+
+const HISTORY_WINDOWS: HistoryWindow[] = ["24h", "7d", "30d", "90d"];
+
+function PnlCard() {
+  const [window, setWindow] = useState<HistoryWindow>("7d");
+  const history = usePortfolioHistory(window);
+  const h = history.data;
+  const points = useMemo(
+    () => (h?.points ?? []).map((p) => ({ t: Date.parse(p.t), close: Number(p.value_usd) })).filter((p) => Number.isFinite(p.t) && Number.isFinite(p.close)),
+    [h],
+  );
+  const change = h ? Number(h.change_usd) : 0;
+  return (
+    <Card className="flex flex-col gap-3 px-[26px] py-[22px]">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="m-0 text-[17px] font-bold">Profit and loss</h2>
+          {h && (
+            <Mono className={`text-sm ${change < 0 ? "text-down" : change > 0 ? "text-up" : "text-muted"}`}>
+              {signedUsd(h.change_usd)} ({percent(h.change_pct === null ? null : Number(h.change_pct))}) over {window}
+            </Mono>
+          )}
+        </div>
+        <Segmented label="P&L window" value={window} onChange={setWindow} options={HISTORY_WINDOWS.map((w) => ({ value: w, label: w }))} />
+      </div>
+      {history.error && <Banner tone="error">{history.error.message}</Banner>}
+      {history.isPending && <Spinner />}
+      {points.length > 1 ? (
+        <TimeSeriesChart points={points} height={220} format={(v) => usd(v)} label={`Portfolio value, ${window}`} />
+      ) : (
+        h && <p className="m-0 py-8 text-center text-sm text-muted">Not enough price history to chart yet.</p>
+      )}
+      <span className="text-xs text-faint">
+        Today's holdings revalued along each asset's price history (stables at $1). Trades and deposits aren't replayed.
+        {h && h.unpriced.length > 0 && ` Unpriced: ${h.unpriced.join(", ")}.`}
+      </span>
+    </Card>
+  );
 }
 
 const HOLDING_GRID = "grid grid-cols-[2.2fr_1.3fr_1fr_1fr_0.8fr] items-center";
@@ -63,6 +106,8 @@ export function Home() {
           </ButtonLink>
         </Card>
       </div>
+
+      {ready && <PnlCard />}
 
       <div className="grid flex-1 grid-cols-[2fr_1fr] gap-5">
         <Card className="flex flex-col px-[26px] py-[22px]">

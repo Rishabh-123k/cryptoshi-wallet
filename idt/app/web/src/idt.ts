@@ -120,7 +120,7 @@ export function pct(p: number | null | undefined, digits = 1): string {
 
 export function price(v: number | null | undefined, asset: string): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: asset === "ETH" ? 2 : 0 });
+  return v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: asset === "ETH" || Math.abs(v) < 1000 ? 2 : 0 });
 }
 
 export function compactPrice(v: number): string {
@@ -351,10 +351,36 @@ export function useTradeGuard() {
   return useQuery({ queryKey: ["trade-guard"], queryFn: () => api<TradeGuardInfo>("/api/trade-guard"), staleTime: Infinity });
 }
 
+export interface ViewOutcome {
+  status: "open" | "won" | "lost" | "unresolved";
+  resolves_at: string;
+  strike: number;
+  side: "yes" | "no";
+  reason?: string;
+  price_at_resolution?: number;
+  above?: boolean;
+  entry_cents?: number;
+  pnl_cents?: number;
+}
+
+export interface JournalView {
+  underlying: string;
+  strike: number;
+  side: "yes" | "no";
+  prob: number;
+  resolves_at: string;
+  source: "market" | "model";
+  outcome: ViewOutcome | null;
+}
+
 export interface JournalEntry {
   trade_id: string;
   created_at: string;
-  asset: IdtAsset;
+  // BTC/ETH for ladder-evidenced trades, otherwise the underlying ticker (AAPL, SOL, ...).
+  asset: string;
+  symbol?: string | null;
+  asset_class?: "crypto" | "stock";
+  view?: JournalView | null;
   side: "buy" | "sell";
   usd_amount: number;
   quote: { base_asset?: string; qty_out?: string } | null;
@@ -363,14 +389,15 @@ export interface JournalEntry {
   dry_run: boolean;
   rationale: string | null;
   error: string | null;
-  snapshot_id: string;
-  venue: string;
-  resolution_at: string;
-  snapshot_taken_at: string;
+  // Null for rows without a ladder snapshot (stocks and other non-BTC/ETH tokens).
+  snapshot_id: string | null;
+  venue: string | null;
+  resolution_at: string | null;
+  snapshot_taken_at: string | null;
   event_id: string | null;
   cited_post_ids: string[];
   evidence: { version: string; ladders: EvidenceLadder[]; event: EvidenceEvent | null } | null;
-  thesis: {
+  thesis: null | {
     level: number | null;
     p_at_trade: number | null;
     p_latest: number | null;
@@ -403,3 +430,83 @@ export interface ShiftSentiment {
   alignment: { state: "aligned" | "divergent" | "split" | "market_flat" | "insufficient"; text: string };
   source: string;
 }
+
+export interface StockSpot {
+  underlying: string;
+  symbol: string;
+  mid: number;
+  taken_at: string;
+  source: string;
+}
+
+export interface StockModelInfo {
+  sigma_annual: number;
+  n_returns: number;
+  drift: number;
+  weak_estimate: boolean;
+  history: string;
+}
+
+interface StockHeader {
+  underlying: string;
+  symbol: string;
+  source: "market" | "model";
+  venue: string;
+  resolution_at: string;
+  horizon: string;
+  spot: StockSpot | null;
+  model: StockModelInfo | null;
+}
+
+export interface StockLadder extends StockHeader {
+  index_scale: { index: string; factor: number; method: string } | null;
+  available: { venue: string; resolution_at: string; n_points: number }[];
+  source_errors: unknown[];
+  distribution: Omit<DistributionView, "asset" | "spot"> & { asset?: string };
+}
+
+export interface StockContract {
+  strike: number;
+  prob: number;
+  yes_cents: number;
+  no_cents: number;
+  yes_bid_cents: number | null;
+  yes_ask_cents: number | null;
+  market_ids: string[];
+}
+
+export interface StockContracts extends StockHeader {
+  median: number | null;
+  contracts: StockContract[];
+}
+
+export type StockHorizon = "next" | "1d" | "1w" | "2w" | "4w";
+
+function stockQuery(underlying: string, horizon: StockHorizon, symbol?: string) {
+  return new URLSearchParams({ underlying, horizon, ...(symbol ? { symbol } : {}) }).toString();
+}
+
+export function useStockLadder(underlying: string | undefined, horizon: StockHorizon, symbol?: string) {
+  return useQuery({
+    queryKey: ["idt", "stocks", "ladder", underlying, horizon, symbol],
+    queryFn: () => api<StockLadder>(`/api/idt/stocks/ladder?${stockQuery(underlying!, horizon, symbol)}`),
+    enabled: underlying !== undefined,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useStockContracts(underlying: string | undefined, horizon: StockHorizon, symbol?: string) {
+  return useQuery({
+    queryKey: ["idt", "stocks", "contracts", underlying, horizon, symbol],
+    queryFn: () => api<StockContracts>(`/api/idt/stocks/contracts?${stockQuery(underlying!, horizon, symbol)}`),
+    enabled: underlying !== undefined,
+    refetchInterval: 60_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+export const SOURCE_META: Record<"market" | "model", { label: string; color: string; detail: string }> = {
+  market: { label: "market", color: "#5ab8ff", detail: "priced from a live prediction-market ladder" },
+  model: { label: "model", color: "#a594ff", detail: "lognormal model from realized volatility; no market ladder near this horizon" },
+};

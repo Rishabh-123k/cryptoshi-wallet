@@ -1,24 +1,31 @@
 @import "tailwindcss";
 
-/* Monochrome terminal look: near-black grid page, off-white type, square corners, mono UI chrome.
-   Data colors (venues, sentiment, up/down) stay saturated; they were validated on --color-panel. */
+/* cryptoshi v2: monochrome terminal look on a cooler, layered near-black. Square corners and mono UI chrome stay.
+   Surfaces step ink → panel → raised → hover. Data colours (up/down/amber, plus info = market-sourced and
+   model = vol-model fallback) are saturated and were checked for contrast against --color-panel.
+   Token names are unchanged from v1, so existing utility classes keep working. See idt/docs/design-spec.md. */
 @theme {
-  --color-ink: #0d0d0d;
-  --color-night: #0a0a0a;
-  --color-panel: #111111;
-  --color-edge: #2e2e2e;
-  --color-line: #1f1f1f;
-  --color-text: #f5f5f5;
-  --color-muted: #a3a3a3;
-  --color-faint: #737373;
-  --color-accent: #f5f5f5;
-  --color-cyan: #e5e5e5;
-  --color-up: #3ddc97;
-  --color-down: #ff6b6b;
-  --color-amber: #ffb547;
-  --color-violet: #b3b3b3;
-  --color-warn-bg: #17130d;
-  --color-warn-edge: #4d3b1f;
+  --color-ink: #07080a;
+  --color-night: #050607;
+  --color-panel: #0e1013;
+  --color-raised: #14171b;
+  --color-hover: #1a1e23;
+  --color-edge: #272c33;
+  --color-line: #1c2026;
+  --color-strong: #3b424c;
+  --color-text: #f3f5f7;
+  --color-muted: #a3abb6;
+  --color-faint: #6b7380;
+  --color-accent: #f3f5f7;
+  --color-cyan: #e3e7ec;
+  --color-up: #2bd68e;
+  --color-down: #ff5f6d;
+  --color-amber: #ffb238;
+  --color-info: #5ab8ff;
+  --color-model: #a594ff;
+  --color-violet: #b3b9c2;
+  --color-warn-bg: #16120b;
+  --color-warn-edge: #4a3a1c;
   --color-warn-title: #ffd9a3;
   --color-warn-text: #efe6d8;
 
@@ -41,10 +48,10 @@
     -webkit-font-smoothing: antialiased;
     background-color: var(--color-ink);
     background-image:
-      linear-gradient(to right, rgb(245 245 245 / 0.07) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(245 245 245 / 0.07) 1px, transparent 1px),
-      linear-gradient(to right, rgb(245 245 245 / 0.025) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(245 245 245 / 0.025) 1px, transparent 1px);
+      linear-gradient(to right, rgb(243 245 247 / 0.055) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(243 245 247 / 0.055) 1px, transparent 1px),
+      linear-gradient(to right, rgb(243 245 247 / 0.02) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(243 245 247 / 0.02) 1px, transparent 1px);
     background-size:
       40px 40px,
       40px 40px,
@@ -56,6 +63,11 @@
   /* Square corners everywhere; true dots keep rounded-full. Base-layer !important beats utility radii. */
   *:not(.rounded-full) {
     border-radius: 0 !important;
+  }
+
+  /* Numbers line up in tables, tickers and tickets. */
+  body {
+    font-variant-numeric: tabular-nums;
   }
 
   h1,

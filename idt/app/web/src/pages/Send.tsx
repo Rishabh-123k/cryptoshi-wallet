@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { isAddressOn } from "../../../shared/validation.ts";
-import { useAssets, usePortfolio } from "../api.ts";
+import { useAddressBook, useAssets, useDeleteContact, usePortfolio, useSaveContact } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { AssetTile, Banner, Button, Card, DetailRow, Label, Mono, SettlementNotice, TextButton } from "../components/ui.tsx";
-import { chainName, holdings, isPositiveDecimal, sanitizeDecimal, shortAddress, tokenAmount } from "../format.ts";
+import { chainFamily, chainName, holdings, isPositiveDecimal, sanitizeDecimal, shortAddress, tokenAmount } from "../format.ts";
 import { useDebounced, usePreparedFlow } from "../hooks.ts";
 import type { PreparedTransfer, TransferDetail } from "../types.ts";
 
@@ -34,6 +34,13 @@ export function Send() {
   const holding = asset && holdingOf(asset);
   const validAddress = (address: string) => asset !== undefined && isAddressOn(asset.chain, address);
   const addressState = recipient === "" ? "empty" : validAddress(recipient) ? "valid" : "invalid";
+  const family = chainFamily(asset?.chain ?? null);
+  const book = useAddressBook();
+  const saveContact = useSaveContact();
+  const deleteContact = useDeleteContact();
+  const [label, setLabel] = useState("");
+  const contacts = (book.data ?? []).filter((c) => c.chain_family === family);
+  const saved = contacts.find((c) => c.address === recipient);
 
   const { quote, settlement, flow, executeError, canConfirm, confirm, reset, retry } = usePreparedFlow<"transfer_id", PreparedTransfer, TransferDetail>({
     path: "/api/transfers",
@@ -111,6 +118,67 @@ export function Send() {
               </span>
             )}
           </label>
+
+          <div className={FIELD}>
+            <span>Address book · {family === "evm" ? "EVM (Base)" : "Solana"}</span>
+            {contacts.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {contacts.map((c) => (
+                  <span key={c.id} className={`flex items-center border ${c.address === recipient ? "border-accent" : "border-edge"} bg-raised`}>
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => setTo(c.address)}
+                      title={c.address}
+                      className="flex cursor-pointer items-center gap-2 border-none bg-transparent px-3 py-2 text-left text-[13px] text-text hover:bg-hover"
+                    >
+                      <span className="font-bold">{c.label}</span>
+                      <Mono className="text-xs text-muted">{shortAddress(c.address)}</Mono>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Delete ${c.label}`}
+                      disabled={deleteContact.isPending}
+                      onClick={() => deleteContact.mutate(c.id)}
+                      className="cursor-pointer border-none bg-transparent px-2 text-faint hover:text-down"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span className="text-xs text-faint">{book.isPending ? "Loading contacts…" : `No saved ${family === "evm" ? "EVM" : "Solana"} addresses yet.`}</span>
+            )}
+            {addressState === "valid" && !saved && (
+              <span className="flex items-center gap-2">
+                <input
+                  value={label}
+                  maxLength={64}
+                  placeholder="Label, e.g. Ledger"
+                  aria-label="Contact label"
+                  onChange={(e) => setLabel(e.target.value)}
+                  className="h-9 flex-1 border border-edge bg-raised px-3 text-sm text-text outline-none focus:border-muted"
+                />
+                <Button
+                  variant="secondary"
+                  className="h-9 px-3 text-xs"
+                  disabled={!label.trim() || saveContact.isPending}
+                  onClick={() =>
+                    saveContact.mutate({ label: label.trim(), address: recipient, chain_family: family }, { onSuccess: () => setLabel("") })
+                  }
+                >
+                  Save address
+                </Button>
+              </span>
+            )}
+            {saved && <span className="text-xs text-up">Saved as {saved.label}</span>}
+            {(saveContact.error ?? deleteContact.error ?? book.error) && (
+              <span role="alert" className="text-xs text-down">
+                {(saveContact.error ?? deleteContact.error ?? book.error)!.message}
+              </span>
+            )}
+          </div>
 
           <label className={FIELD}>
             Amount

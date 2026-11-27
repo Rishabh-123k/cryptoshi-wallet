@@ -1,5 +1,5 @@
-import { AlertTriangle, LoaderCircle } from "lucide-react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { AlertTriangle, LoaderCircle, Star, X } from "lucide-react";
+import { useEffect, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { Link, type LinkProps } from "react-router";
 import { percent } from "../format.ts";
 
@@ -200,7 +200,7 @@ export function Logo() {
       </div>
       <span className="flex flex-col leading-tight">
         <span className="font-display text-[20px] font-bold tracking-tight">cryptoshi</span>
-        <span className="font-mono text-[9px] whitespace-nowrap text-faint">implied distribution terminal</span>
+        <span className="font-mono text-[9px] whitespace-nowrap text-faint">trading wallet</span>
       </span>
     </div>
   );
@@ -221,5 +221,71 @@ export function GridHorizon({ className = "" }: { className?: string }) {
         <line key={x} x1="380" y1="105" x2={x} y2="190" stroke="#f5f5f5" strokeWidth="1" opacity="0.2" />
       ))}
     </svg>
+  );
+}
+
+export function Badge({
+  tone = "neutral",
+  title,
+  children,
+}: {
+  tone?: "neutral" | "up" | "down" | "amber" | "info" | "model";
+  title?: string;
+  children: ReactNode;
+}) {
+  const palette = {
+    neutral: "border-edge text-muted",
+    info: "border-info/40 text-info",
+    model: "border-model/40 text-model",
+    up: "border-up/40 text-up",
+    down: "border-down/40 text-down",
+    amber: "border-warn-edge text-amber",
+  }[tone];
+  return (
+    <span title={title} className={`inline-flex h-6 items-center rounded-md border px-2 font-mono text-[11px] whitespace-nowrap ${palette}`}>
+      {children}
+    </span>
+  );
+}
+
+export function WatchStar({ watched, onToggle, disabled, symbol }: { watched: boolean; onToggle: () => void; disabled?: boolean; symbol: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={watched}
+      aria-label={watched ? `Remove ${symbol} from watchlist` : `Add ${symbol} to watchlist`}
+      disabled={disabled}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggle();
+      }}
+      className="flex cursor-pointer items-center border-none bg-transparent p-1 text-muted hover:text-text disabled:opacity-40"
+    >
+      <Star aria-hidden className={`size-[18px] ${watched ? "fill-amber text-amber" : ""}`} />
+    </button>
+  );
+}
+
+/** A right-hand side panel over the page; Escape or the backdrop closes it. */
+export function Drawer({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-40 flex justify-end">
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 cursor-default border-none bg-black/60" />
+      <aside role="dialog" aria-modal="true" aria-label={title} className="relative flex h-full w-[440px] flex-col gap-5 overflow-y-auto border-l border-edge bg-night p-7">
+        <div className="flex items-center justify-between">
+          <h2 className="m-0 text-[19px] font-bold">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex cursor-pointer border-none bg-transparent text-muted hover:text-text">
+            <X aria-hidden className="size-5" />
+          </button>
+        </div>
+        {children}
+      </aside>
+    </div>
   );
 }

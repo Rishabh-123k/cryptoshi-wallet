@@ -236,7 +236,7 @@ export function Markets() {
   const dayLabel = selected ? etDateLabel(selected) : "";
 
   return (
-    <Page title="Markets" subtitle="What prediction markets imply about where the price lands, checked against live True Markets spot.">
+    <Page title="Distributions" subtitle="What prediction markets imply about where the price lands, checked against live True Markets spot.">
       <div className="flex flex-wrap items-center gap-4">
         <Segmented label="Asset" value={asset} onChange={(a) => { setAsset(a); setDay(null); }} options={ASSETS.map((a) => ({ value: a, label: a }))} />
         <span className="h-6 w-px bg-edge" />

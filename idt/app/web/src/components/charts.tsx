@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { compactPrice, pct, price, type Bucket, type CurvePoint } from "../idt.ts";
 
+// Mirrors --color-up / --color-down in styles.css (SVG attributes can't read CSS variables reliably).
+const UP = "#2bd68e";
+const DOWN = "#ff5f6d";
 const INK = { grid: "#262626", axis: "#737373", text: "#a3a3a3", strong: "#f5f5f5", surface: "#111111" };
 
 export interface CurveSeries {
@@ -441,6 +444,132 @@ export function ShiftTimeline({
         <Tooltip x={x(hover.t)} y={y(hover.value ?? 0)} width={width}>
           <span className="text-text">{hover.label}</span>
           <span className="text-muted">{hover.detail}</span>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+export interface SeriesPoint {
+  t: number;
+  close: number;
+  open?: number;
+  high?: number;
+  low?: number;
+}
+
+/** A price-over-time chart: a line, or candlesticks when every point carries OHLC. */
+export function TimeSeriesChart({
+  points,
+  height = 260,
+  format,
+  candles = false,
+  label,
+}: {
+  points: SeriesPoint[];
+  height?: number;
+  format: (v: number) => string;
+  candles?: boolean;
+  label: string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const m = { top: 14, right: 16, bottom: 28, left: 64 };
+  const plotW = Math.max(0, width - m.left - m.right);
+  const plotH = height - m.top - m.bottom;
+  const asCandles = candles && points.every((p) => p.open !== undefined && p.high !== undefined && p.low !== undefined);
+  const lows = points.map((p) => (asCandles ? p.low! : p.close));
+  const highs = points.map((p) => (asCandles ? p.high! : p.close));
+  const lo = Math.min(...lows);
+  const hi = Math.max(...highs);
+  const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.01 || 1;
+  const yTicks = niceTicks(lo - pad, hi + pad, 4);
+  const y0 = Math.min(lo - pad, yTicks[0] ?? lo);
+  const y1 = Math.max(hi + pad, yTicks[yTicks.length - 1] ?? hi);
+  const t0 = points[0]?.t ?? 0;
+  const t1 = points[points.length - 1]?.t ?? 1;
+  const x = scale(t0, t1 === t0 ? t0 + 1 : t1, m.left, m.left + plotW);
+  const y = scale(y0, y1, m.top + plotH, m.top);
+  const up = (points[points.length - 1]?.close ?? 0) >= (points[0]?.close ?? 0);
+  const stroke = up ? UP : DOWN;
+  const spanH = (t1 - t0) / 3_600_000;
+  const fmtT = (t: number) =>
+    new Date(t).toLocaleString("en-US", spanH <= 36 ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" });
+  const xTicks = points.length > 1 ? [0, 0.25, 0.5, 0.75, 1].map((f) => t0 + f * (t1 - t0)) : [];
+  const bodyW = Math.max(1, Math.min(10, (plotW / Math.max(1, points.length)) * 0.6));
+  const hovered = hover !== null ? points[hover] : undefined;
+
+  function onMove(e: MouseEvent<SVGRectElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const t = t0 + ((e.clientX - rect.left) / plotW) * (t1 - t0);
+    let best = 0;
+    points.forEach((p, i) => {
+      if (Math.abs(p.t - t) < Math.abs(points[best]!.t - t)) best = i;
+    });
+    setHover(best);
+  }
+
+  return (
+    <div ref={ref} className="relative w-full" style={{ height }}>
+      {width > 0 && points.length > 0 && (
+        <svg width={width} height={height} role="img" aria-label={label}>
+          {yTicks.map((t) => (
+            <g key={t}>
+              <line x1={m.left} x2={m.left + plotW} y1={y(t)} y2={y(t)} stroke={INK.grid} opacity={0.6} />
+              <text x={m.left - 10} y={y(t)} dy="0.32em" textAnchor="end" fontSize={11} fill={INK.axis}>
+                {format(t)}
+              </text>
+            </g>
+          ))}
+          {xTicks.map((t, i) => (
+            <text key={i} x={x(t)} y={height - 8} textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"} fontSize={11} fill={INK.axis}>
+              {fmtT(t)}
+            </text>
+          ))}
+          {asCandles ? (
+            points.map((p) => {
+              const rising = p.close >= p.open!;
+              const color = rising ? UP : DOWN;
+              const top = y(Math.max(p.open!, p.close));
+              const bottom = y(Math.min(p.open!, p.close));
+              return (
+                <g key={p.t}>
+                  <line x1={x(p.t)} x2={x(p.t)} y1={y(p.high!)} y2={y(p.low!)} stroke={color} strokeWidth={1} />
+                  <rect x={x(p.t) - bodyW / 2} y={top} width={bodyW} height={Math.max(1, bottom - top)} fill={color} />
+                </g>
+              );
+            })
+          ) : (
+            <path
+              d={points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.close).toFixed(1)}`).join("")}
+              fill="none"
+              stroke={stroke}
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+          )}
+          {hovered && (
+            <g pointerEvents="none">
+              <line x1={x(hovered.t)} x2={x(hovered.t)} y1={m.top} y2={m.top + plotH} stroke={INK.strong} opacity={0.4} />
+              <circle cx={x(hovered.t)} cy={y(hovered.close)} r={4} fill={stroke} stroke={INK.surface} strokeWidth={2} />
+            </g>
+          )}
+          <rect x={m.left} y={m.top} width={plotW} height={plotH} fill="transparent" onMouseMove={onMove} onMouseLeave={() => setHover(null)} />
+        </svg>
+      )}
+      {hovered && (
+        <Tooltip x={x(hovered.t)} y={y(hovered.close)} width={width}>
+          <span className="text-text">{new Date(hovered.t).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+          {asCandles ? (
+            <>
+              <SwatchRow color={stroke} label="Open" value={format(hovered.open!)} />
+              <SwatchRow color={stroke} label="High" value={format(hovered.high!)} />
+              <SwatchRow color={stroke} label="Low" value={format(hovered.low!)} />
+              <SwatchRow color={stroke} label="Close" value={format(hovered.close)} />
+            </>
+          ) : (
+            <SwatchRow color={stroke} label="Value" value={format(hovered.close)} />
+          )}
         </Tooltip>
       )}
     </div>

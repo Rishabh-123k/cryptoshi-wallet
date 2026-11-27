@@ -1,43 +1,119 @@
 import { useState } from "react";
-import { useAssets, useTransactions } from "../api.ts";
+import { useAssets, useTransaction, useTransactionPages } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
-import { Banner, Card, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
-import { describeTransaction, relativeTime } from "../format.ts";
-import type { TransactionDetail } from "../types.ts";
+import { Banner, Button, Card, DetailRow, Drawer, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
+import { chainName, describeTransaction, failureMessage, isDeposit, relativeTime, shortAddress, tokenAmount, usd } from "../format.ts";
+import type { AssetRow, TransactionDetail } from "../types.ts";
 
-const FILTERS: { label: string; type?: TransactionDetail["type"] }[] = [
-  { label: "All" },
-  { label: "Trades", type: "order" },
-  { label: "Sends", type: "transfer" },
+type Filter = "all" | "trades" | "deposits" | "sends";
+
+const FILTERS: { label: string; value: Filter }[] = [
+  { label: "All", value: "all" },
+  { label: "Trades", value: "trades" },
+  { label: "Deposits", value: "deposits" },
+  { label: "Sends", value: "sends" },
 ];
+
+// Deposits and sends are both transfers upstream; the server's `kind` tells them apart.
+const SERVER_TYPE: Record<Filter, string | undefined> = { all: undefined, trades: "order", deposits: "transfer", sends: "transfer" };
+
+export function matchesFilter(tx: TransactionDetail, filter: Filter): boolean {
+  if (filter === "all") return true;
+  if (filter === "trades") return tx.type === "order";
+  if (filter === "deposits") return isDeposit(tx);
+  return tx.type === "transfer" && !isDeposit(tx);
+}
 
 const STATUS: Record<TransactionDetail["status"], { label: string; color: string; dot: string }> = {
   completed: { label: "Completed", color: "text-up", dot: "bg-up" },
   pending: { label: "Pending", color: "text-amber", dot: "bg-amber" },
+  active: { label: "Active", color: "text-amber", dot: "bg-amber" },
   failed: { label: "Failed", color: "text-down", dot: "bg-down" },
   canceled: { label: "Canceled", color: "text-down", dot: "bg-down" },
 };
 
 const ROW_GRID = "grid grid-cols-[minmax(0,2.4fr)_minmax(0,1.6fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,0.6fr)] items-center";
 
-export function Activity() {
-  const transactions = useTransactions();
-  const assets = useAssets();
-  const [filter, setFilter] = useState(FILTERS[0]!);
+function stamp(iso: string | null | undefined): string {
+  return iso ? new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+}
 
-  const rows = (transactions.data?.data ?? []).filter((tx) => !filter.type || tx.type === filter.type);
+function TransactionDrawer({ id, preview, assets, onClose }: { id: string; preview?: TransactionDetail; assets?: AssetRow[]; onClose: () => void }) {
+  const detail = useTransaction(id);
+  const tx = detail.data ?? preview;
+  const view = tx && describeTransaction(tx, assets);
+  const rows: [string, string][] = [];
+  if (tx) {
+    const symbol = tx.asset_symbol ?? tx.order?.asset_symbol ?? tx.transfer?.asset_symbol ?? "";
+    rows.push(["Kind", tx.kind ?? tx.type], ["Status", STATUS[tx.status]?.label ?? tx.status], ["Created", stamp(tx.created_at)]);
+    if (tx.completed_at) rows.push(["Completed", stamp(tx.completed_at)]);
+    if (tx.qty) rows.push(["Amount", tokenAmount(tx.qty, symbol)]);
+    if (tx.order) {
+      const o = tx.order;
+      rows.push(["Side", o.side], ["Order type", o.type ?? "market"], ["Executed", tokenAmount(o.executed_qty, symbol)]);
+      if (Number(o.executed_vwap) > 0) rows.push(["Average price", usd(o.executed_vwap)]);
+      if (o.fee && Number(o.fee) > 0) rows.push(["Fee", tokenAmount(o.fee)]);
+      if (o.venue) rows.push(["Venue", o.venue]);
+      rows.push(["Order id", shortAddress(o.order_id)]);
+    }
+    if (tx.transfer) {
+      const t = tx.transfer;
+      rows.push(["Network", chainName(t.chain) || "—"]);
+      if (!isDeposit(tx)) rows.push(["To", shortAddress(t.to)]);
+      if (t.received && Number(t.received) > 0) rows.push(["Received", tokenAmount(t.received, symbol)]);
+      if (t.fee && Number(t.fee) > 0) rows.push(["Fee", tokenAmount(t.fee, symbol)]);
+    }
+    const hash = tx.tx_hash ?? tx.order?.tx_hash ?? tx.transfer?.tx_hash;
+    if (hash) rows.push(["Tx hash", shortAddress(hash)]);
+  }
+  return (
+    <Drawer title={view?.title ?? "Transaction"} onClose={onClose}>
+      {detail.error && <Banner tone="error">{detail.error.message}</Banner>}
+      {!tx && <Spinner />}
+      {tx && view && (
+        <>
+          <div className="flex items-center gap-3">
+            <TxGlyph glyph={view.glyph} color={view.glyphColor} />
+            <TxAmount amount={view.amount} value={view.value} className="items-start" />
+          </div>
+          {tx.failure_reason && <Banner tone="error">{failureMessage(tx.failure_reason)}</Banner>}
+          <div className="rounded-[14px] border border-edge bg-ink px-4 py-0.5">
+            {rows.map(([label, value], i) => (
+              <DetailRow key={label} label={label} value={value} last={i === rows.length - 1} />
+            ))}
+          </div>
+          {tx.explorer_url && (
+            <a href={tx.explorer_url} target="_blank" rel="noreferrer" className="text-sm">
+              View on explorer
+            </a>
+          )}
+          {detail.isFetching && <Spinner label="Refreshing" />}
+        </>
+      )}
+    </Drawer>
+  );
+}
+
+export function Activity() {
+  const assets = useAssets();
+  const [filter, setFilter] = useState<Filter>("all");
+  const pages = useTransactionPages(SERVER_TYPE[filter]);
+  const [open, setOpen] = useState<string | null>(null);
+
+  const all = pages.data?.pages.flatMap((p) => p.data) ?? [];
+  const rows = all.filter((tx) => matchesFilter(tx, filter));
 
   return (
-    <Page title="Activity" subtitle="Every trade and send on your account.">
+    <Page title="Activity" subtitle="Every trade, deposit and send on your account.">
       <div className="flex gap-2">
         {FILTERS.map((f) => {
-          const active = f.label === filter.label;
+          const active = f.value === filter;
           return (
             <button
-              key={f.label}
+              key={f.value}
               type="button"
               aria-pressed={active}
-              onClick={() => setFilter(f)}
+              onClick={() => setFilter(f.value)}
               className={`h-[38px] cursor-pointer rounded-full border px-[18px] text-sm font-bold ${
                 active ? "border-accent bg-accent text-ink" : "border-edge bg-transparent text-muted hover:text-text"
               }`}
@@ -48,7 +124,7 @@ export function Activity() {
         })}
       </div>
 
-      {transactions.error && <Banner tone="error">{transactions.error.message}</Banner>}
+      {pages.error && <Banner tone="error">{pages.error.message}</Banner>}
 
       <Card className="flex-1 px-[26px] pt-2 pb-3">
         <div className={`${ROW_GRID} border-b border-edge py-3.5 text-xs tracking-[0.08em] text-muted`}>
@@ -58,16 +134,23 @@ export function Activity() {
           <span>DATE</span>
           <span className="text-right">TX</span>
         </div>
-        {transactions.isLoading && (
+        {pages.isLoading && (
           <div className="py-6">
             <Spinner />
           </div>
         )}
         {rows.map((tx) => {
           const view = describeTransaction(tx, assets.data);
-          const status = STATUS[tx.status];
+          const status = STATUS[tx.status] ?? STATUS.pending;
           return (
-            <div key={tx.id} className={`${ROW_GRID} border-b border-line py-3.5`}>
+            <div
+              key={tx.id}
+              role="button"
+              tabIndex={0}
+              onClick={() => setOpen(tx.id)}
+              onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setOpen(tx.id)}
+              className={`${ROW_GRID} cursor-pointer border-b border-line py-3.5 hover:bg-hover`}
+            >
               <div className="flex items-center gap-3">
                 <TxGlyph glyph={view.glyph} color={view.glyphColor} />
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -85,7 +168,7 @@ export function Activity() {
               <span className="text-sm text-muted">{relativeTime(tx.created_at)}</span>
               <span className="text-right text-sm">
                 {tx.explorer_url ? (
-                  <a href={tx.explorer_url} target="_blank" rel="noreferrer">
+                  <a href={tx.explorer_url} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
                     View
                   </a>
                 ) : (
@@ -95,8 +178,16 @@ export function Activity() {
             </div>
           );
         })}
-        {!transactions.isLoading && rows.length === 0 && <p className="py-6 text-sm text-muted">Nothing here yet.</p>}
+        {!pages.isLoading && rows.length === 0 && <p className="py-6 text-sm text-muted">Nothing here yet.</p>}
+        {pages.hasNextPage && (
+          <div className="flex justify-center pt-4">
+            <Button variant="secondary" className="h-9 px-4 text-sm" disabled={pages.isFetchingNextPage} onClick={() => void pages.fetchNextPage()}>
+              {pages.isFetchingNextPage ? "Loading…" : "Load more"}
+            </Button>
+          </div>
+        )}
       </Card>
+      {open && <TransactionDrawer id={open} preview={all.find((t) => t.id === open)} assets={assets.data} onClose={() => setOpen(null)} />}
     </Page>
   );
 }

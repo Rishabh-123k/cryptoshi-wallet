@@ -6,18 +6,58 @@ import { api, ApiError, useMe } from "../api.ts";
 import type { Profile } from "../types.ts";
 import { Banner, Button, Logo, Spinner } from "./ui.tsx";
 
-// The bracketed letter is also a keyboard shortcut.
-const NAV: { to: string; label: string; key: string }[] = [
-  { to: "/", label: "Markets", key: "M" },
-  { to: "/shifts", label: "Shifts", key: "S" },
-  { to: "/ask", label: "Ask", key: "A" },
-  { to: "/trade", label: "Trade", key: "T" },
-  { to: "/journal", label: "Journal", key: "J" },
-  { to: "/wallet", label: "Wallet", key: "W" },
-  { to: "/add-funds", label: "Add funds", key: "F" },
-  { to: "/send", label: "Send", key: "D" },
-  { to: "/activity", label: "Activity", key: "Y" },
+interface NavItem {
+  to: string;
+  label: string;
+  shortcut: string;
+}
+
+// The bracketed letter is also a keyboard shortcut. cryptoshi is a trading wallet first; the prediction
+// pricing (implied distributions, shifts, ask, the view journal) is its own group.
+const NAV_GROUPS: { label: string | null; items: NavItem[] }[] = [
+  {
+    label: null,
+    items: [
+      { to: "/", label: "Wallet", shortcut: "W" },
+      { to: "/markets", label: "Markets", shortcut: "M" },
+      { to: "/trade", label: "Trade", shortcut: "T" },
+      { to: "/send", label: "Send", shortcut: "D" },
+      { to: "/add-funds", label: "Add funds", shortcut: "F" },
+      { to: "/activity", label: "Activity", shortcut: "Y" },
+    ],
+  },
+  {
+    label: "Predictions",
+    items: [
+      { to: "/predictions", label: "Distributions", shortcut: "P" },
+      { to: "/predictions/shifts", label: "Shifts", shortcut: "S" },
+      { to: "/predictions/ask", label: "Ask", shortcut: "A" },
+      { to: "/journal", label: "Journal", shortcut: "J" },
+    ],
+  },
 ];
+
+const SETTINGS: NavItem = { to: "/settings", label: "Settings", shortcut: "G" };
+
+const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS];
+
+function NavItemLink({ to, label, shortcut }: NavItem) {
+  return (
+    <NavLink
+      to={to}
+      end={to === "/" || to === "/predictions"}
+      aria-keyshortcuts={shortcut}
+      className={({ isActive }) =>
+        `flex h-10 items-center gap-2.5 px-2 font-mono text-[14px] no-underline ${
+          isActive ? "bg-text text-ink hover:text-ink" : "text-muted hover:bg-line hover:text-text"
+        }`
+      }
+    >
+      <span aria-hidden className="opacity-70">[{shortcut}]</span>
+      {label}
+    </NavLink>
+  );
+}
 
 function useNavShortcuts() {
   const navigate = useNavigate();
@@ -26,7 +66,7 @@ function useNavShortcuts() {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
-      const item = NAV.find((n) => n.key === e.key.toUpperCase());
+      const item = NAV.find((n) => n.shortcut === e.key.toUpperCase());
       if (item) {
         e.preventDefault();
         navigate(item.to);
@@ -48,7 +88,7 @@ function CustomerCard({ email }: { email: string }) {
   }
 
   return (
-    <div className="mt-auto flex items-center gap-2.5 rounded-[18px] border border-edge bg-panel p-3.5">
+    <div className="flex items-center gap-2.5 rounded-[18px] border border-edge bg-panel p-3.5">
       <div className="flex size-9 shrink-0 items-center justify-center border border-edge font-mono text-[12px] uppercase">
         {email.slice(0, 2)}
       </div>
@@ -88,25 +128,20 @@ export function AppShell() {
     <div className="flex h-full min-w-[1100px]">
       <aside className="flex w-[232px] shrink-0 flex-col gap-8 border-r border-edge bg-night/95 px-4 py-6">
         <Logo />
-        <nav className="flex flex-col gap-0.5" aria-label="Main">
-          {NAV.map(({ to, label, key }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/"}
-              aria-keyshortcuts={key}
-              className={({ isActive }) =>
-                `flex h-10 items-center gap-2.5 px-2 font-mono text-[14px] no-underline ${
-                  isActive ? "bg-text text-ink hover:text-ink" : "text-muted hover:bg-line hover:text-text"
-                }`
-              }
-            >
-              <span aria-hidden className="opacity-70">[{key}]</span>
-              {label}
-            </NavLink>
+        <nav className="flex flex-col gap-4" aria-label="Main">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label ?? "main"} className="flex flex-col gap-0.5">
+              {group.label && <span className="mb-1 px-2 font-mono text-[10px] tracking-[0.12em] text-faint uppercase">{group.label}</span>}
+              {group.items.map((item) => (
+                <NavItemLink key={item.to} {...item} />
+              ))}
+            </div>
           ))}
         </nav>
-        <CustomerCard email={me.data.email} />
+        <div className="mt-auto flex flex-col gap-3">
+          <NavItemLink {...SETTINGS} />
+          <CustomerCard email={me.data.email} />
+        </div>
       </aside>
       <main className="flex-1 overflow-y-auto">
         <div className="flex min-h-full flex-col gap-7 px-12 py-9">
@@ -145,9 +180,9 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
       <section className="relative flex flex-col gap-10 overflow-hidden border-r border-line bg-night px-14 py-12">
         <Logo />
         <div className="relative flex max-w-[520px] flex-col gap-4">
-          <h1 className="m-0 font-display text-[52px] leading-[1.02] font-bold tracking-[-0.03em]">See what the market thinks happens next.</h1>
+          <h1 className="m-0 font-display text-[52px] leading-[1.02] font-bold tracking-[-0.03em]">Trade crypto and stocks from one wallet.</h1>
           <p className="m-0 text-lg leading-snug text-muted">
-            Price distributions implied by Polymarket and Kalshi, the X posts that moved them, and a wallet to act on it.
+            Buy, sell and send crypto and tokenised stocks on True Markets rails. Prediction-market pricing is there when you want a second opinion.
           </p>
         </div>
         <BrandArt />

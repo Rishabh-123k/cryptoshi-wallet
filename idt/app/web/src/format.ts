@@ -151,6 +151,16 @@ export function describeTransaction(tx: TransactionDetail, assets: AssetRow[] = 
       value: moved && executed > 0 ? usd(executed) : null,
     };
   }
+  if (tx.type === "transfer" && isDeposit(tx)) {
+    return {
+      glyph: "↓",
+      glyphColor: "text-up",
+      title: `Received ${symbol}`,
+      detail: detail || "Deposit",
+      amount: tx.qty ? `+${tokenAmount(tx.qty, symbol)}` : amount,
+      value: moved && tx.qty && assets.some((a) => a.cash && a.symbol === symbol) ? usd(tx.qty) : null,
+    };
+  }
   if (tx.type === "transfer") {
     const transfer = tx.transfer;
     const inQuote = transfer?.qty_unit === "quote";
@@ -166,4 +176,65 @@ export function describeTransaction(tx: TransactionDetail, assets: AssetRow[] = 
     };
   }
   return { glyph: "+", glyphColor: "text-cyan", title: `Ramp ${symbol}`.trim(), detail, amount, value: null };
+}
+
+export function isDeposit(tx: TransactionDetail): boolean {
+  if (tx.kind) return tx.kind === "deposit";
+  return tx.type === "transfer" && (tx.transfer?.direction === "in" || tx.asset_flow === "in");
+}
+
+/** Prediction-market style price: 0.42 or 42 → "42¢". */
+export function cents(value: number | null | undefined, { fromProb = false } = {}): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  const c = fromProb ? value * 100 : value;
+  return `${Math.round(c)}¢`;
+}
+
+const ISSUERS: Record<string, string> = { xstocks: "xStocks", ondo: "Ondo", coinbase: "Coinbase", robinhood: "Robinhood" };
+
+export function issuerLabel(issuer: string | null | undefined): string {
+  if (!issuer) return "Native";
+  return ISSUERS[issuer] ?? issuer;
+}
+
+/** A round per-bucket unit for the density panels, about 1/60th of spot: $1, $2, $5, $10, ... */
+export function bucketUnit(spot: number | null | undefined): number {
+  if (!spot || !Number.isFinite(spot) || spot <= 0) return 1;
+  const raw = spot / 60;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
+  return Math.max(step, 0.01);
+}
+
+/** "AAPL > $360.00 by Fri, Nov 30" */
+export function contractLabel(underlying: string, strike: number, resolvesAt: string): string {
+  const when = new Date(resolvesAt).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/New_York" });
+  return `${underlying} > ${usd(strike)} by ${when}`;
+}
+
+/** The probability a view pays on: YES pays when above, so it costs prob; NO costs 1 − prob. */
+export function viewProb(side: "yes" | "no", probAbove: number): number {
+  return side === "yes" ? probAbove : 1 - probAbove;
+}
+
+/** Spot-path change between the first and last point of a series, as a ratio. */
+export function seriesChange(values: number[]): { abs: number; ratio: number | null } {
+  if (values.length < 2) return { abs: 0, ratio: null };
+  const first = values[0]!;
+  const last = values[values.length - 1]!;
+  return { abs: last - first, ratio: first ? (last - first) / first : null };
+}
+
+/** Client-side checks that mirror the server's: at least 8 characters, different from the current one, typed twice. */
+export function passwordProblem(current: string, next: string, again: string): string | null {
+  if (!current) return "Enter your current password.";
+  if (next.length < 8) return "The new password needs at least 8 characters.";
+  if (next === current) return "The new password must differ from the current one.";
+  if (next !== again) return "The two new passwords don't match.";
+  return null;
+}
+
+/** The address-book family a chain's addresses belong to: Solana, or EVM for Base and Ethereum. */
+export function chainFamily(chain: string | null): "solana" | "evm" {
+  return chain === "solana" ? "solana" : "evm";
 }
