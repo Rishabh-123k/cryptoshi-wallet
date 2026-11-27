@@ -6,6 +6,7 @@ import { useQueries } from "@tanstack/react-query";
 import { api, qs, useAssets, useStocks, useToggleWatch, useWatchlist } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
+import { OffHoursBadge } from "../components/OffHoursBadge.tsx";
 import { AssetTile, Badge, Banner, Button, Card, Mono, PriceChange, Spinner, WatchStar } from "../components/ui.tsx";
 import { chainName, issuerLabel, livePriceOrNull, orderStockGroups, POPULAR_STOCKS, toRatio, usd } from "../format.ts";
 import { useDebounced, useLivePrices } from "../hooks.ts";
@@ -377,15 +378,18 @@ export function MarketsBrowse() {
   const watch = useWatch();
   return (
     <Page title="Markets" subtitle="Crypto and tokenised stocks you can trade on True Markets. Search, watch, and open one to buy or sell.">
-      <Segmented
-        label="Asset class"
-        value={tab}
-        onChange={(t) => setParams({ tab: t }, { replace: true })}
-        options={[
-          { value: "stocks", label: "Stocks" },
-          { value: "crypto", label: "Crypto" },
-        ]}
-      />
+      <div className="flex items-center justify-between gap-4">
+        <Segmented
+          label="Asset class"
+          value={tab}
+          onChange={(t) => setParams({ tab: t }, { replace: true })}
+          options={[
+            { value: "stocks", label: "Stocks" },
+            { value: "crypto", label: "Crypto" },
+          ]}
+        />
+        {tab === "stocks" && <OffHoursBadge />}
+      </div>
       {tab === "stocks" ? <StocksTab watch={watch} /> : <CryptoTab watch={watch} />}
     </Page>
   );

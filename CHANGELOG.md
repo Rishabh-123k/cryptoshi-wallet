@@ -3,6 +3,12 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 14:58 — frontend-agent — feat(web): off-hours badge "US market closed · trading 24/7 on-chain"
+- `idt/app/web/src/marketHours.ts` (new, pure): `usMarketSession(at)` gives NYSE regular hours (9:30–16:00 ET, weekdays) in New York time (DST-safe via Intl), with the 2026 holidays (Independence Day observed Jul 3) and the 1 pm early closes (Nov 27, Dec 24) hardcoded; `closedDetail` explains each closed state.
+- `web/src/components/OffHoursBadge.tsx` (new): the badge, shown only outside regular hours, rechecked every minute, with the reason as its tooltip.
+- `web/src/pages/AssetDetail.tsx`: badge in the price header of stock pages. `web/src/pages/Browse.tsx`: badge beside the Stocks/Crypto switch on the Markets stock tab.
+- Tests: `web/src/marketHours.test.ts` (5: EST/EDT boundaries, weekends in ET, holidays, early close, copy). npm test 307/307, typecheck clean. /asset/AAPLX and /markets screenshots checked (today, Fri Nov 27 after the 1 pm early close, shows the badge).
+
 ## 2026-11-27 14:56 — frontend-agent — feat(web): best listing on asset Overview; QuickTrade buys it by default
 - `idt/app/web/src/format.ts`: `bestListing` (cheapest orderable listing with a live price, plus every listing's spread against it in bps) and `formatBps`.
 - `web/src/pages/AssetDetail.tsx`: "Listings across issuers" highlights the best listing with a "best price" badge and a green rule, shows each other listing's spread (+/− bps, coloured) and the widest spread in the header, with a one-line definition under the card. The Overview Buy button opens QuickTrade on the best orderable listing (falling back to the page's listing when nothing is priced); Sell opens the listing actually held.

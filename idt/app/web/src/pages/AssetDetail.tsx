@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, isPriceMoved, tradeErrorTitle, useMarketDetail, usePortfolio, useToggleWatch } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { useQuickTrade } from "../components/QuickTrade.tsx";
+import { OffHoursBadge } from "../components/OffHoursBadge.tsx";
 import { OddsStrip } from "../components/OddsStrip.tsx";
 import { BucketPanels, focusDomain, Legend, SurvivalChart, TimeSeriesChart, type CurveSeries, type SeriesPoint } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
@@ -83,6 +84,7 @@ function PriceHeader({ d, livePrice, liveChange }: { d: MarketDetail; livePrice:
           <Mono>{d.symbol}</Mono>· {d.asset_class === "stock" ? `${issuerLabel(d.issuer)} · ` : ""}
           {d.chain ? chainName(d.chain) : d.venue}
           {d.orderable ? <Badge tone="up">tradeable</Badge> : <Badge title={d.unavailable_reason ?? undefined}>view only</Badge>}
+          {d.asset_class === "stock" && <OffHoursBadge />}
         </span>
         {toggle.error && <span className="text-xs text-down">{toggle.error.message}</span>}
       </div>
