@@ -39,10 +39,17 @@ export async function tmFetch<T>(path: string, request: TMRequest = {}): Promise
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-// Opens a public server-sent event stream and hands back the live response for the caller to relay.
-export async function tmStream(path: string, signal?: AbortSignal): Promise<Response> {
+// Opens a server-sent event stream and hands back the live response for the caller to relay. Public by
+// default; `auth: "org"` sends the org token (never TM-On-Behalf-Of, which the account stream refuses).
+export async function tmStream(
+  path: string,
+  signal?: AbortSignal,
+  options: { auth?: "org" | "none"; headers?: Record<string, string> } = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { Accept: "text/event-stream", ...options.headers };
+  if (options.auth === "org") headers.Authorization = `Bearer ${await deps.mintOrgToken()}`;
   const res = await deps
-    .fetch(`${TM_API_URL}${path}`, { method: "GET", headers: { Accept: "text/event-stream" }, signal })
+    .fetch(`${TM_API_URL}${path}`, { method: "GET", headers, signal })
     .catch((err: unknown) => {
       throw unreachable(err);
     });

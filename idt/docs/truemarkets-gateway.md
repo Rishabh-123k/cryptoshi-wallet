@@ -78,7 +78,7 @@ Order statuses: initialized, pending, active, complete, failed, cancel_pending, 
 
 **Transactions**
 - `GET /transactions` [W]: limit=50, no cursor used yet
-- SSE `GET /v1/events` (account events)
+- SSE `GET /v1/events` (account events) [W] as `streamEvents`: org token only (`TM-On-Behalf-Of` is refused). On 2026-11-27 it answered 404 on prod for this org, so the app falls back to polling. See `backend-api.md` "Live account events".
 
 ## Tokenised stocks
 Stock listings appear only when you request `asset_class=stock`. That returned 2,078 listings on 2026-11-26:

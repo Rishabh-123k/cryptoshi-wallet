@@ -176,6 +176,7 @@ function fakeGateway() {
     priceHistoryBatch: vi.fn<Gateway["priceHistoryBatch"]>(async () => ({ window: "7d", resolution: "4h", results: [] })),
     candles: vi.fn<Gateway["candles"]>(async () => ({ symbol: "AAPLX", window: "30d", resolution: "1d", candles: [] })),
     streamBbo: vi.fn<Gateway["streamBbo"]>(),
+    streamEvents: vi.fn<Gateway["streamEvents"]>(),
     unifiedBalances: vi.fn<Gateway["unifiedBalances"]>(),
     listOrders: vi.fn<Gateway["listOrders"]>(),
     cancelOrder: vi.fn<Gateway["cancelOrder"]>(),
@@ -1791,5 +1792,48 @@ describe("ramp routes", () => {
     const [userId, q] = gateway.listRamps.mock.calls[0]!;
     expect(userId).toMatch(/^user-cust_/);
     expect(q).toEqual({ status: "pending", limit: 10 });
+  });
+});
+
+describe("account event stream route", () => {
+  it("relays only the signed-in customer's events from the org-wide stream", async () => {
+    freshApp();
+    const { cookie } = await signUp();
+    const me = gateway.createOrganizationUser.mock.results[0]!.value as Promise<OrganizationUser>;
+    const userId = (await me).user_id;
+    const frames = [
+      `id: 1\nevent: order.filled\ndata: ${JSON.stringify({ id: "e1", type: "order.filled", user_id: "someone-else", data: { order_id: "theirs", status: "complete" } })}\n\n`,
+      `id: 2\nevent: order.filled\ndata: ${JSON.stringify({ id: "e2", type: "order.filled", user_id: userId, data: { order_id: "mine", status: "complete", tx_hash: "5x" } })}\n\n`,
+    ];
+    gateway.streamEvents.mockImplementation(async () => {
+      const encoder = new TextEncoder();
+      return new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (const f of frames) controller.enqueue(encoder.encode(f));
+          },
+        }),
+      );
+    });
+
+    const res = await get("/api/stream/account", cookie);
+    expect(res.headers.get("Content-Type")).toMatch(/text\/event-stream/);
+    const reader = res.body!.getReader();
+    let text = "";
+    for (let i = 0; i < 10 && !text.includes("event: account"); i++) text += new TextDecoder().decode((await reader.read()).value);
+    await reader.cancel();
+
+    expect(text).toContain("event: status");
+    expect(text).toContain('"id":"mine"');
+    expect(text).toContain('"tx_hash":"5x"');
+    expect(text).not.toContain("theirs");
+    // The org stream is opened without TM-On-Behalf-Of: the gateway wrapper takes no user id.
+    expect(gateway.streamEvents.mock.calls[0]).toHaveLength(2);
+  });
+
+  it("needs a session", async () => {
+    freshApp();
+    expect((await get("/api/stream/account")).status).toBe(401);
+    expect(gateway.streamEvents).not.toHaveBeenCalled();
   });
 });

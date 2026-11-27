@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { useAccountEventsMode } from "../accountEvents.ts";
 import { useAssets, useTransaction, useTransactionPages } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
-import { Banner, Button, Card, DetailRow, Drawer, ErrorState, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
+import { Badge, Banner, Button, Card, DetailRow, Drawer, ErrorState, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
 import { chainName, describeTransaction, failureMessage, isDeposit, rampProviderName, rampStatusLabel, relativeTime, shortAddress, tokenAmount, usd } from "../format.ts";
 import type { AssetRow, TransactionDetail } from "../types.ts";
 
@@ -109,13 +110,14 @@ export function Activity() {
   const [filter, setFilter] = useState<Filter>("all");
   const pages = useTransactionPages(SERVER_TYPE[filter]);
   const [open, setOpen] = useState<string | null>(null);
+  const mode = useAccountEventsMode();
 
   const all = pages.data?.pages.flatMap((p) => p.data) ?? [];
   const rows = all.filter((tx) => matchesFilter(tx, filter));
 
   return (
     <Page title="Activity" subtitle="Every trade, deposit, send, top-up and cash-out on your account.">
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         {FILTERS.map((f) => {
           const active = f.value === filter;
           return (
@@ -132,6 +134,15 @@ export function Activity() {
             </button>
           );
         })}
+        <span className="ml-auto">
+          {mode === "live" ? (
+            <Badge tone="up" title="Order, transfer and ramp updates stream from True Markets account events">
+              live updates
+            </Badge>
+          ) : mode === "off" ? null : (
+            <Badge title="Account events aren't streaming right now, so status refreshes every 30 s">refreshing every 30s</Badge>
+          )}
+        </span>
       </div>
 
       {pages.error && <ErrorState title="Couldn't load activity" error={pages.error} onRetry={() => void pages.refetch()} retrying={pages.isFetching} />}

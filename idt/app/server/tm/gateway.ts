@@ -94,6 +94,12 @@ export function candles(asset: MarketDataSelector, window = "30d", resolution = 
   return tmFetch(`${MARKET}/prices/candles${query({ ...selector(asset, true), window, resolution })}`, { auth: "none" });
 }
 
+// Account events (orders, transfers, ramps) for every user the organization serves, as server-sent events.
+// The org token streams all users; TM-On-Behalf-Of is refused, so callers filter by each event's user_id.
+export function streamEvents(signal?: AbortSignal, lastEventId?: string): Promise<Response> {
+  return tmStream("/v1/events", signal, { auth: "org", headers: lastEventId ? { "Last-Event-ID": lastEventId } : {} });
+}
+
 // Best bid/offer server-sent events, relayed as-is. The caller owns the body and must cancel it.
 export function streamBbo(signal?: AbortSignal): Promise<Response> {
   return tmStream(`${MARKET}/stream/bbo`, signal);

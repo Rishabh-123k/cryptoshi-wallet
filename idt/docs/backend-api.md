@@ -405,6 +405,21 @@ Relayed `RampDetail` rows. Ramps also appear in `GET /api/transactions` as `type
 | `insufficient_balance`, `bridge_required` | 422 | Not enough USDC, or it's on another chain. |
 | `over_cap`, `over_total_cap` | 400 | TradeGuard caps. |
 
+## Live account events
+
+### `GET /api/stream/account` (auth, SSE)
+The signed-in customer's order, transfer and ramp events from True Markets `GET /v1/events`. The org token streams every user's events and the endpoint refuses `TM-On-Behalf-Of`, so the server holds **one** upstream connection (`server/events.ts` `AccountEventHub`), opened on the first subscriber and closed after the last, and forwards each event only to sessions of the event's `user_id`. It resumes with `Last-Event-ID`, honours `retry:`, backs off (2 s doubling to 5 min) and broadcasts upstream resets.
+
+Frames:
+- `status` `{upstream: "connecting"|"open"|"retrying"|"unavailable", detail?}`: `unavailable` after 3 failed connects in a row; the browser keeps polling.
+- `account` `{type, resource: "order"|"transfer"|"ramp", id, status, created_at, failure_reason?, tx_hash?, explorer_url?, direction?}`, with `id:` the upstream sequence.
+- `reset` `{reason}`: refetch lists.
+- `: keepalive` every 15 s.
+
+The web app (`web/src/accountEvents.ts`, mounted in AppShell) invalidates the affected queries: a ticket's settlement poll (`/api/orders/:id`, `/api/transfers/:id`), Activity, open orders, ramps and, on completion, the portfolio. Polling stays on as the fallback.
+
+**Prod status (2026-11-27):** `GET https://api.truemarkets.co/v1/events` with this org's token answers **404 Not Found** (also on `/v1/gateway/events`), so the relay reports `unavailable` and the app polls. The code path is covered by tests with a mocked stream.
+
 ## Jars (auth)
 
 A jar is a named pot of cash set aside from the wallet's USDC. It is a **ledger allocation** stored on the customer record (`jars[]`, the same atomic JSON write as the watchlist): nothing moves on-chain. Cash is the spendable (`available`) USDC across all chains, from `balances`.

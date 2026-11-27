@@ -3,6 +3,15 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:06 — backend-agent — feat(events): live order, transfer and ramp status from True Markets SSE /v1/events
+- `idt/app/server/tm/client.ts`, `tm/gateway.ts`: `tmStream` can send the org token and extra headers; `streamEvents(signal, lastEventId)` opens `GET /v1/events` (org token, no on-behalf-of, which the stream refuses).
+- `server/events.ts` (new): an SSE frame parser (chunk-safe, CRLF, multi-line data, comments, retry), `parseAccountFrame` (typed order/transfer/ramp events, resets, heartbeats) and `AccountEventHub`: one upstream connection for all users, opened on the first subscriber, fanned out by `user_id`, resumed with Last-Event-ID, backing off to 5 min, reporting `unavailable` after 3 failures.
+- `server/routes/events.ts` (new), `app.ts`: `GET /api/stream/account` relays only the signed-in customer's events (slim payload: type, resource, id, status, tx/explorer, failure reason), plus `status`, `reset` and keepalives.
+- `web/src/accountEvents.ts` (new): parses the relay, maps each event to the queries it affects (the ticket settlement poll in QuickTrade/Trade/Send, Activity, open orders, ramps, portfolio) and invalidates them; falls back to polling when EventSource is missing, the stream closes or upstream is unavailable. `components/AppShell.tsx` mounts it; `pages/Activity.tsx` shows "live updates" or "refreshing every 30s".
+- `idt/docs/backend-api.md` ("Live account events"), `truemarkets-gateway.md`.
+- Finding: `GET https://api.truemarkets.co/v1/events` with this org's token answers 404 Not Found on prod today (`/v1/gateway/events` too), so the live app polls. Checked with read-only GETs through the dev server.
+- Tests: `server/events.test.ts` (10: frames, events, hub fan-out, resume, reset, unavailable, lazy open/close), `web/src/accountEvents.test.ts` (7), `routes.test.ts` "account event stream route" (2). npm test undefined passed (1 skipped: another agent's Postgres test), typecheck clean. /activity screenshot checked.
+
 ## 2026-11-27 14:58 — frontend-agent — feat(web): off-hours badge "US market closed · trading 24/7 on-chain"
 - `idt/app/web/src/marketHours.ts` (new, pure): `usMarketSession(at)` gives NYSE regular hours (9:30–16:00 ET, weekdays) in New York time (DST-safe via Intl), with the 2026 holidays (Independence Day observed Jul 3) and the 1 pm early closes (Nov 27, Dec 24) hardcoded; `closedDetail` explains each closed state.
 - `web/src/components/OffHoursBadge.tsx` (new): the badge, shown only outside regular hours, rechecked every minute, with the reason as its tooltip.

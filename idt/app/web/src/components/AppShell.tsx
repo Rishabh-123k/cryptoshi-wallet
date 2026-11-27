@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { useEffect, type FormEvent, type ReactNode } from "react";
 import { Navigate, NavLink, Outlet, useNavigate } from "react-router";
+import { useAccountEvents } from "../accountEvents.ts";
 import { api, ApiError, useMe } from "../api.ts";
 import type { Profile } from "../types.ts";
 import { QuickTradeProvider } from "./QuickTrade.tsx";
@@ -105,6 +106,8 @@ function CustomerCard({ email }: { email: string }) {
 export function AppShell() {
   const me = useMe();
   useNavShortcuts();
+  // Live order, transfer and ramp status from True Markets; polling continues underneath.
+  useAccountEvents(me.data?.ready === true);
 
   if (me.error instanceof ApiError && me.error.status === 401) return <Navigate to="/login" replace />;
   if (me.isPending) {
