@@ -3,6 +3,11 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:08 — main — docs: judge-facing README for cryptoshi, plus a root README pointing to it
+- `idt/app/README.md`: rewritten from the Tensho README. It covers the pitch; the fork disclosure (Tensho imported in `f8cff29`, the engine pre-dating it, and what's new since, from `git log f8cff29..HEAD`); a table of Gateway endpoints → features → code; the architecture (web, Node server, Python engine, stores); how to run it locally; safety (DRY_RUN, caps, confirm tokens, signing rules); the US stock restriction; and known limitations (ramps take no network, `/v1/events` 404 on prod, market orders only). Placeholders for the demo URL, reviewer login, live tx hash and video.
+- `README.md` (new, repo root): a short pitch with a pointer to `idt/app/README.md`.
+- Tests: docs only. npm test 344 passed, typecheck clean.
+
 ## 2026-11-27 15:08 — backend-agent — docs(db): Supabase setup guide and store docs
 - `supabase/README.md` (new): how to:
   - create the project;
