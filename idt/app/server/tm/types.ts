@@ -291,4 +291,79 @@ export interface TransactionDetail {
   failure_reason: string | null;
   order?: OrderDetail;
   transfer?: TransferDetail;
+  ramp?: RampDetail;
+}
+
+// ---- Ramps (fiat in and out through a provider) ----------------------------------------------
+
+// APPLE_PAY and GOOGLE_PAY are onramp-only and need a `channel`.
+export type RampPaymentMethod = "COINBASE" | "PAYPAL" | "APPLE_PAY" | "GOOGLE_PAY";
+export type RampDirection = "onramp" | "offramp";
+export type RampStatus = "created" | "pending" | "completed" | "failed" | "expired";
+
+export interface CreateRampRequest {
+  payment_method: RampPaymentMethod;
+  direction: RampDirection;
+  // Fiat to spend on an onramp, or settlement stablecoin to sell on an offramp. Above 0, at most 100000.
+  amount: string;
+  channel?: "web" | "ios" | "android";
+}
+
+export interface RampBridgePlan {
+  id: string;
+  payloads: UnsignedPayload[];
+  steps: { kind: string; amount: string; asset_symbol: string; dst_asset_symbol?: string; src_chain: string }[];
+  shortfall: { amount: string; asset_symbol: string };
+}
+
+export interface CreateRampResponse {
+  id: string;
+  redirect_url: string;
+  bridge_plan?: RampBridgePlan;
+}
+
+export interface RampDetail {
+  id: string;
+  payment_method: RampPaymentMethod;
+  direction: RampDirection;
+  status: RampStatus;
+  amount: string;
+  chain: string;
+  asset_symbol?: string;
+  asset_amount?: string;
+  fiat_currency?: string;
+  fiat_amount?: string;
+  fee_amount?: string;
+  fee_currency?: string;
+  exchange_rate?: string;
+  wallet_address?: string;
+  provider_wallet_address?: string;
+  tx_hash?: string;
+  redirect_url?: string;
+  failure_reason?: string;
+  created_at: string;
+  updated_at: string;
+  completed_at?: string;
+}
+
+export interface ListRampsQuery {
+  status?: RampStatus;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface RampTransferPrepareResponse {
+  transfer_id: string;
+  payloads: UnsignedPayload[];
+}
+
+export interface RampTransferExecuteResponse {
+  tx_hash: string;
+  chain: string;
+  asset: string;
+  from: string;
+  to: string;
+  sent: string;
+  fee: string;
+  received: string;
 }

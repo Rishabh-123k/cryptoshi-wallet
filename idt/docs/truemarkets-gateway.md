@@ -74,7 +74,7 @@ Order statuses: initialized, pending, active, complete, failed, cancel_pending, 
 - `/transfers/{id}/execute` [W]
 - `GET /transfers/{id}` [W]
 - `GET /transfers`
-- ramps (fiat via Coinbase or PayPal)
+- Ramps [W]: `POST /ramps`, `GET /ramps`, `GET /ramps/{id}`, `POST /ramps/{id}/prepare`, `POST /ramps/{id}/execute` (fiat in via PayPal, Apple Pay, Google Pay or Coinbase; out via PayPal or Coinbase). No chain parameter. See `backend-api.md` "Ramps".
 
 **Transactions**
 - `GET /transactions` [W]: limit=50, no cursor used yet

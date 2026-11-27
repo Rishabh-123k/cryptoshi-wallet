@@ -1,6 +1,6 @@
 import { STABLE_CASH_SYMBOLS } from "../../shared/validation.ts";
 import { POSITIVE_DECIMAL } from "../../shared/validation.ts";
-import type { AssetRow, BalanceItem, Portfolio, PortfolioBalance, TransactionDetail } from "./types.ts";
+import type { AssetRow, BalanceItem, Portfolio, PortfolioBalance, RampDetail, TransactionDetail } from "./types.ts";
 
 export function isPositiveDecimal(value: string): boolean {
   return POSITIVE_DECIMAL.test(value);
@@ -180,7 +180,61 @@ export function describeTransaction(tx: TransactionDetail, assets: AssetRow[] = 
       value: moved && tx.qty && (inQuote || cash) ? usd(tx.qty) : null,
     };
   }
+  if (tx.type === "ramp") return describeRamp(tx, detail, amount);
   return { glyph: "+", glyphColor: "text-cyan", title: `Ramp ${symbol}`.trim(), detail, amount, value: null };
+}
+
+const RAMP_PROVIDERS: Record<string, string> = { PAYPAL: "PayPal", APPLE_PAY: "Apple Pay", GOOGLE_PAY: "Google Pay", COINBASE: "Coinbase" };
+
+export function rampProviderName(method: string | null | undefined): string {
+  return method ? (RAMP_PROVIDERS[method] ?? method) : "a provider";
+}
+
+const RAMP_TERMINAL = new Set(["completed", "failed", "expired", "simulated"]);
+
+/** A ramp stops changing once it completes, fails, expires, or was only simulated. */
+export function isRampTerminal(status: string | null | undefined): boolean {
+  return status !== null && status !== undefined && RAMP_TERMINAL.has(status);
+}
+
+/** Plain words for a ramp's lifecycle; `created` means the provider page hasn't been finished yet. */
+export function rampStatusLabel(ramp: Pick<RampDetail, "status" | "direction" | "payment_method">): string {
+  const provider = rampProviderName(ramp.payment_method);
+  switch (ramp.status) {
+    case "created":
+      return `Waiting for you to finish on ${provider}`;
+    case "pending":
+      return ramp.direction === "onramp" ? `${provider} is settling. USDC arrives shortly.` : `Sent. ${provider} is paying out.`;
+    case "completed":
+      return ramp.direction === "onramp" ? "Completed. The USDC is in your wallet." : `Completed. Paid out to ${provider}.`;
+    case "failed":
+      return "Failed. Nothing moved.";
+    case "expired":
+      return "Expired before any money moved.";
+    case "simulated":
+      return "Simulated (dry run). Nothing was created, signed or sent.";
+    default:
+      return ramp.status;
+  }
+}
+
+function describeRamp(tx: TransactionDetail, detail: string, fallbackAmount: string): TransactionView {
+  const ramp = tx.ramp;
+  const onramp = ramp ? ramp.direction === "onramp" : tx.asset_flow === "in";
+  const provider = rampProviderName(ramp?.payment_method);
+  const qty = tx.qty ?? ramp?.asset_amount ?? null;
+  const symbol = tx.asset_symbol ?? ramp?.asset_symbol ?? "USDC";
+  const requested = ramp?.amount;
+  const amount = qty ? `${onramp ? "+" : "−"}${tokenAmount(qty, symbol)}` : requested ? `${onramp ? "+" : "−"}${usd(requested)}` : fallbackAmount;
+  const fiat = ramp?.fiat_amount && Number(ramp.fiat_amount) > 0 ? `${usd(ramp.fiat_amount)}${ramp.fiat_currency && ramp.fiat_currency !== "USD" ? ` ${ramp.fiat_currency}` : ""}` : null;
+  return {
+    glyph: onramp ? "+" : "$",
+    glyphColor: onramp ? "text-up" : "text-cyan",
+    title: onramp ? `Added money · ${provider}` : `Cashed out · ${provider}`,
+    detail: detail || (onramp ? `Top-up via ${provider}` : `Cash-out to ${provider}`),
+    amount,
+    value: fiat,
+  };
 }
 
 export function isDeposit(tx: TransactionDetail): boolean {

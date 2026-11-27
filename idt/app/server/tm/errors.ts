@@ -3,6 +3,8 @@ interface TMErrorBody {
   code?: string;
   message: string;
   field_violations?: { field: string; message: string }[];
+  // Machine-readable context scoped to `code` (e.g. a provider's limits); values are strings.
+  metadata?: Record<string, string>;
   request_id?: string;
 }
 

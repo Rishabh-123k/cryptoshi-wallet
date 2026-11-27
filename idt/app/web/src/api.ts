@@ -4,6 +4,10 @@ import type {
   CancelResult,
   CandleWindow,
   Contact,
+  CreatedRamp,
+  PreparedOfframp,
+  RampDetail,
+  RampProvider,
   HistoryWindow,
   Jar,
   JarsSummary,
@@ -266,6 +270,18 @@ const TRADE_ERRORS: Record<string, string> = {
   confirm_invalid: "Confirmation invalid",
   evidence_changed: "New evidence landed",
   dry_run: "Simulated (dry run)",
+  phone_not_verified: "Phone verification needed",
+  phone_verification_expired: "Phone verification expired",
+  provider_terms: "Accept the provider's terms",
+  amount_below_minimum: "Below the provider's minimum",
+  amount_above_maximum: "Above the provider's limit",
+  guest_checkout_limit_exceeded: "Guest-checkout limit reached",
+  guest_checkout_unavailable: "Guest checkout unavailable",
+  region_unavailable: "Not available in your region",
+  insufficient_balance: "Not enough USDC",
+  chain_not_supported: "Network not supported",
+  bridge_required: "USDC is on another chain",
+  ramp_not_found: "Cash-out not found",
 };
 
 /** A short title for a trading error code; the server's message is always safe to show under it. */
@@ -311,4 +327,64 @@ export function useMoveJar() {
   return useJarMutation(({ id, amount, direction }: { id: string; amount: string; direction: "in" | "out" }) =>
     api<JarsSummary>(`/api/jars/${encodeURIComponent(id)}/move`, { method: "POST", body: { amount, direction } }),
   );
+}
+
+// ---- Ramps: top-ups and cash-outs through True Markets ---------------------------------------------
+
+export function useRamps() {
+  return useQuery({
+    queryKey: ["ramps"],
+    queryFn: () => api<Page<RampDetail>>("/api/ramps?limit=10"),
+    refetchInterval: 30_000,
+    enabled: useWalletReady(),
+  });
+}
+
+const RAMP_DONE = new Set(["completed", "failed", "expired", "simulated"]);
+
+/** One ramp, polled every 5 s until it settles (account events also refresh it the moment it changes). */
+export function useRamp(id: string | null) {
+  return useQuery({
+    queryKey: ["ramps", id],
+    queryFn: () => api<RampDetail>(`/api/ramps/${encodeURIComponent(id!)}`),
+    enabled: id !== null,
+    refetchInterval: (q) => (RAMP_DONE.has(q.state.data?.status ?? "") ? false : 5_000),
+  });
+}
+
+export function useCreateOnramp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { provider: RampProvider; amount_usd: string; chain?: string }) =>
+      api<CreatedRamp>("/api/ramps/onramp", { method: "POST", body }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ramps"] }),
+  });
+}
+
+export function useCreateOfframp() {
+  return useMutation({
+    mutationFn: (body: { provider: RampProvider; amount_usd: string }) => api<CreatedRamp>("/api/ramps/offramp", { method: "POST", body }),
+  });
+}
+
+export function usePrepareOfframp() {
+  return useMutation({
+    mutationFn: (rampId: string) => api<PreparedOfframp>(`/api/ramps/${encodeURIComponent(rampId)}/prepare`, { method: "POST", body: {} }),
+  });
+}
+
+export function useExecuteOfframp() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ rampId, token }: { rampId: string; token: string }) =>
+      api<{ ramp_id: string; status: string; tx_hash?: string; explorer_url?: string | null }>(`/api/ramps/${encodeURIComponent(rampId)}/execute`, {
+        method: "POST",
+        body: { confirm_token: token },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["ramps"] });
+      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      void queryClient.invalidateQueries({ queryKey: ["portfolio"] });
+    },
+  });
 }

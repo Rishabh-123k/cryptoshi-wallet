@@ -181,6 +181,23 @@ function fakeGateway() {
     cancelOrder: vi.fn<Gateway["cancelOrder"]>(),
     executeCancel: vi.fn<Gateway["executeCancel"]>(async () => ({ status: "cancel_pending" })),
     listTransfers: vi.fn<Gateway["listTransfers"]>(),
+    createRamp: vi.fn<Gateway["createRamp"]>(async () => ({ id: "ramp-1", redirect_url: "https://pay.example/checkout/ramp-1" })),
+    listRamps: vi.fn<Gateway["listRamps"]>(async () => ({ data: [], pagination: { next_cursor: null, limit: 50 } })),
+    getRamp: vi.fn<Gateway["getRamp"]>(),
+    prepareRamp: vi.fn<Gateway["prepareRamp"]>(async () => ({
+      transfer_id: "rt-1",
+      payloads: [{ digest: "d1", payload: "ramp-1-payload-1" }],
+    })),
+    executeRamp: vi.fn<Gateway["executeRamp"]>(async () => ({
+      tx_hash: "5xRampTx",
+      chain: "solana",
+      asset: "USDC",
+      from: SOLANA_ADDRESS,
+      to: OTHER_ADDRESS,
+      sent: "5",
+      fee: "0",
+      received: "5",
+    })),
   } satisfies Gateway;
 }
 
@@ -1599,5 +1616,180 @@ describe("market routes", () => {
     expect(data.AAPLX!.price).toBe("250");
     expect(data.SOL!.price).toBe("150.25");
     expect(gateway.streamBbo).not.toHaveBeenCalled();
+  });
+});
+
+describe("ramp routes", () => {
+  let cookie: string;
+
+  async function withGuard(guard: Partial<typeof OPEN_GUARD> = {}) {
+    freshApp({ ...OPEN_GUARD, ...guard });
+    ({ cookie } = await signUp());
+  }
+
+  it("creates an onramp for the customer and returns the provider page", async () => {
+    await withGuard();
+
+    const res = await post("/api/ramps/onramp", { provider: "APPLE_PAY", amount_usd: "50", chain: "solana" }, cookie);
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({
+      ramp_id: "ramp-1",
+      redirect_url: "https://pay.example/checkout/ramp-1",
+      provider_name: "Apple Pay",
+      requested_chain: "solana",
+    });
+    const [userId, body] = gateway.createRamp.mock.calls[0]!;
+    expect(userId).toMatch(/^user-cust_/);
+    // The ramp API takes no chain; Apple Pay needs a channel.
+    expect(body).toEqual({ payment_method: "APPLE_PAY", direction: "onramp", amount: "50", channel: "web" });
+  });
+
+  it("refuses Venmo, an offramp to Apple Pay, and bad amounts without calling upstream", async () => {
+    await withGuard();
+
+    const venmo = await post("/api/ramps/onramp", { provider: "VENMO", amount_usd: "20" }, cookie);
+    const applePayOut = await post("/api/ramps/offramp", { provider: "APPLE_PAY", amount_usd: "5" }, cookie);
+    const tooPrecise = await post("/api/ramps/onramp", { provider: "PAYPAL", amount_usd: "10.123" }, cookie);
+    const tooBig = await post("/api/ramps/onramp", { provider: "PAYPAL", amount_usd: "100001" }, cookie);
+
+    expect([venmo.status, applePayOut.status, tooPrecise.status, tooBig.status]).toEqual([400, 400, 400, 400]);
+    expect(gateway.createRamp).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["phone_not_verified", 422, "phone_not_verified", /verified phone number/],
+    ["amount_below_minimum", 422, "amount_below_minimum", /below PayPal's minimum of \$10/],
+    ["guest_checkout_limit_exceeded", 422, "guest_checkout_limit_exceeded", /guest-checkout limit/],
+    ["country_restricted", 403, "region_unavailable", /isn't available in your region/],
+  ])("maps the provider precondition %s to a clear message", async (upstreamCode, status, code, message) => {
+    await withGuard();
+    gateway.createRamp.mockRejectedValueOnce(
+      new TMError(upstreamCode === "country_restricted" ? 403 : 422, {
+        type: "failed_precondition",
+        code: upstreamCode,
+        message: "upstream text",
+        metadata: { min_amount: "10" },
+      }),
+    );
+
+    const res = await post("/api/ramps/onramp", { provider: "PAYPAL", amount_usd: "5" }, cookie);
+
+    expect(res.status).toBe(status);
+    const body = (await res.json()) as { code: string; message: string };
+    expect(body.code).toBe(code);
+    expect(body.message).toMatch(message);
+  });
+
+  it("simulates a cash-out under DRY_RUN: nothing is created upstream, signed or sent", async () => {
+    await withGuard({ dryRun: true, maxOrderUsd: 10 });
+
+    const created = await post("/api/ramps/offramp", { provider: "PAYPAL", amount_usd: "5" }, cookie);
+    const { ramp_id, status, simulated } = (await created.json()) as { ramp_id: string; status: string; simulated: unknown };
+    const prepared = (await (await post(`/api/ramps/${ramp_id}/prepare`, {}, cookie)).json()) as { confirm: { token: string }; simulated: boolean };
+    const executed = await post(`/api/ramps/${ramp_id}/execute`, { confirm_token: prepared.confirm.token }, cookie);
+
+    expect(created.status).toBe(201);
+    expect(status).toBe("simulated");
+    expect(simulated).toBeTruthy();
+    expect(prepared.simulated).toBe(true);
+    expect(await executed.json()).toMatchObject({ status: "dry_run" });
+    expect(gateway.createRamp).not.toHaveBeenCalled();
+    expect(gateway.prepareRamp).not.toHaveBeenCalled();
+    expect(gateway.executeRamp).not.toHaveBeenCalled();
+  });
+
+  it("caps a cash-out like an order", async () => {
+    await withGuard({ maxOrderUsd: 10 });
+
+    const res = await post("/api/ramps/offramp", { provider: "COINBASE", amount_usd: "10.01" }, cookie);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "over_cap" });
+    expect(gateway.createRamp).not.toHaveBeenCalled();
+  });
+
+  it("runs a live cash-out through prepare, the confirm token and execute, signing the prepared payloads", async () => {
+    await withGuard();
+
+    const created = (await (await post("/api/ramps/offramp", { provider: "PAYPAL", amount_usd: "5" }, cookie)).json()) as { ramp_id: string; redirect_url: string };
+    const wrongToken = await post(`/api/ramps/${created.ramp_id}/execute`, { confirm_token: "nope" }, cookie);
+    const prepared = (await (await post(`/api/ramps/${created.ramp_id}/prepare`, {}, cookie)).json()) as { confirm: { token: string }; transfer_id: string };
+    const executed = await post(`/api/ramps/${created.ramp_id}/execute`, { confirm_token: prepared.confirm.token }, cookie);
+    const again = await post(`/api/ramps/${created.ramp_id}/execute`, { confirm_token: prepared.confirm.token }, cookie);
+
+    expect(created.redirect_url).toBe("https://pay.example/checkout/ramp-1");
+    expect(gateway.createRamp.mock.calls[0]![1]).toMatchObject({ direction: "offramp", payment_method: "PAYPAL", amount: "5" });
+    expect([403, 409]).toContain(wrongToken.status);
+    expect(prepared.transfer_id).toBe("rt-1");
+    expect(executed.status).toBe(200);
+    expect(await executed.json()).toMatchObject({ status: "pending", tx_hash: "5xRampTx", explorer_url: "https://solscan.io/tx/5xRampTx" });
+    const [, rampId, transferId, signatures] = gateway.executeRamp.mock.calls[0]!;
+    expect([rampId, transferId]).toEqual(["ramp-1", "rt-1"]);
+    expect(verifiesStamp(signatures[0]!, "ramp-1-payload-1")).toBe(true);
+    expect(again.status).toBe(404);
+  });
+
+  it("refuses an expired cash-out confirmation and never signs", async () => {
+    await withGuard();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const created = (await (await post("/api/ramps/offramp", { provider: "PAYPAL", amount_usd: "5" }, cookie)).json()) as { ramp_id: string };
+    const prepared = (await (await post(`/api/ramps/${created.ramp_id}/prepare`, {}, cookie)).json()) as { confirm: { token: string } };
+    vi.advanceTimersByTime(61_000);
+
+    const res = await post(`/api/ramps/${created.ramp_id}/execute`, { confirm_token: prepared.confirm.token }, cookie);
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: "quote_stale" });
+    expect(gateway.executeRamp).not.toHaveBeenCalled();
+  });
+
+  it("holds cash-outs to the total live cap, together with live trades", async () => {
+    await withGuard({ maxTotalUsd: 20 });
+    idt.liveTotalUsd.mockResolvedValue(18);
+    const created = (await (await post("/api/ramps/offramp", { provider: "PAYPAL", amount_usd: "5" }, cookie)).json()) as { ramp_id: string };
+    const prepared = (await (await post(`/api/ramps/${created.ramp_id}/prepare`, {}, cookie)).json()) as { confirm: { token: string } };
+
+    const res = await post(`/api/ramps/${created.ramp_id}/execute`, { confirm_token: prepared.confirm.token }, cookie);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "over_total_cap" });
+    expect(gateway.executeRamp).not.toHaveBeenCalled();
+  });
+
+  it("refuses a cash-out that would need a bridge rather than signing it implicitly", async () => {
+    await withGuard();
+    gateway.createRamp.mockResolvedValueOnce({
+      id: "ramp-2",
+      redirect_url: "https://pay.example/r2",
+      bridge_plan: { id: "b1", payloads: [{ digest: "x", payload: "y" }], steps: [], shortfall: { amount: "5", asset_symbol: "USDC" } },
+    });
+
+    const res = await post("/api/ramps/offramp", { provider: "PAYPAL", amount_usd: "5" }, cookie);
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "bridge_required" });
+  });
+
+  it("never lets another customer prepare someone else's cash-out", async () => {
+    await withGuard();
+    const created = (await (await post("/api/ramps/offramp", { provider: "PAYPAL", amount_usd: "5" }, cookie)).json()) as { ramp_id: string };
+    const other = await signUp();
+
+    const res = await post(`/api/ramps/${created.ramp_id}/prepare`, {}, other.cookie);
+
+    expect(res.status).toBe(404);
+    expect(gateway.prepareRamp).not.toHaveBeenCalled();
+  });
+
+  it("lists the customer's ramps on behalf of their gateway user", async () => {
+    await withGuard();
+
+    const res = await get("/api/ramps?status=pending&limit=10", cookie);
+
+    expect(res.status).toBe(200);
+    const [userId, q] = gateway.listRamps.mock.calls[0]!;
+    expect(userId).toMatch(/^user-cust_/);
+    expect(q).toEqual({ status: "pending", limit: 10 });
   });
 });

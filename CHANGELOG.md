@@ -3,6 +3,15 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 14:55 — backend-agent — feat(ramps): top-ups and cash-outs through True Markets ramps on /add-funds
+- `idt/app/server/tm/gateway.ts`, `tm/types.ts`, `tm/errors.ts`: wrappers for `POST/GET /ramps`, `GET /ramps/{id}`, `POST /ramps/{id}/prepare` and `/execute` (on-behalf-of, same tmFetch pattern); RampDetail and friends; `metadata` on the error envelope.
+- `server/ramps.ts` (new): providers (onramp PayPal/Apple Pay/Google Pay/Coinbase, offramp PayPal/Coinbase) and `mapRampError`: phone verification, provider terms, min/max limits, guest-checkout limits, region, balance and rate limits mapped to codes and plain messages.
+- `server/routes/ramps.ts` (new), `app.ts`: `POST /api/ramps/onramp` returns the provider `redirect_url`. `POST /api/ramps/offramp` → `/:id/prepare` (confirm token, 60 s) → `/:id/execute`, with the per-order cap, the total live cap (shared with live trades), serialized executes, re-prepare after 20 s, and a refused `bridge_plan`. Under DRY_RUN the cash-out is simulated (`dryrun-ramp-` id, nothing created upstream or signed) and labelled. `GET /api/ramps`, `GET /api/ramps/:id`.
+- `web/src/pages/AddFunds.tsx`: "Add money" (provider cards, amount with presets, target network row, opens the provider page in a new tab, live ramp status), the Venmo/Zelle note, "Cash out" (PayPal/Coinbase, three-step flow with countdown, DRY_RUN/LIVE badge), then "Send crypto from another wallet" with the existing addresses.
+- `web/src/api.ts`, `types.ts`, `format.ts`: ramp hooks and error titles; `describeTransaction` now renders ramps as "Added money · PayPal" / "Cashed out · Coinbase" with requested or settled amounts. `pages/Activity.tsx`: a "Top-ups & cash-outs" filter and ramp rows in the drawer.
+- `idt/docs/backend-api.md` ("Ramps"), `idt/docs/truemarkets-gateway.md`: what the ramp API requires. It takes no chain parameter; onramps depend on provider phone verification, terms and limits.
+- Tests: `routes.test.ts` "ramp routes" (14, gateway mocked), `server/ramps.test.ts` (4), `web/src/ramps.test.ts` (5). npm test 298/298, typecheck clean. Screenshot of /add-funds checked. No ramp was created against the live gateway; only `GET /api/ramps` was read (empty).
+
 ## 2026-11-27 — main — feat(jars): count every dollar stablecoin (PYUSD too) as cash
 - `shared/validation.ts`: added `STABLE_CASH_SYMBOLS` (USDC, PYUSD, USDT, USDG) and `isStableCash`. A balance flagged `stable` also counts.
 - `server/routes/jars.ts`: jar cash is now all stablecoin cash, not just USDC. Jars draw on non-USDC stables first, so USDC, which trades settle in, stays free longest. The existing min(chain USDC, cash − allocated) in the ticket already gives that.

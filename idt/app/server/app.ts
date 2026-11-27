@@ -12,6 +12,7 @@ import { authRoutes } from "./routes/auth.ts";
 import { idtRoutes } from "./routes/idt.ts";
 import { marketRoutes } from "./routes/markets.ts";
 import { orderRoutes } from "./routes/orders.ts";
+import { rampRoutes } from "./routes/ramps.ts";
 import { transferRoutes } from "./routes/transfers.ts";
 import { walletRoutes } from "./routes/wallet.ts";
 import type * as gateway from "./tm/gateway.ts";
@@ -40,6 +41,7 @@ export function createApp(deps: AppDeps) {
     .route("/api", orderRoutes(deps))
     .route("/api", marketRoutes(deps))
     .route("/api", transferRoutes(deps))
+    .route("/api", rampRoutes(deps))
     .route("/api", idtRoutes())
     .route("/api", journalRoutes(deps))
     .route("/api", jarRoutes(deps))

@@ -2,25 +2,27 @@ import { useState } from "react";
 import { useAssets, useTransaction, useTransactionPages } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { Banner, Button, Card, DetailRow, Drawer, ErrorState, Spinner, TxAmount, TxGlyph } from "../components/ui.tsx";
-import { chainName, describeTransaction, failureMessage, isDeposit, relativeTime, shortAddress, tokenAmount, usd } from "../format.ts";
+import { chainName, describeTransaction, failureMessage, isDeposit, rampProviderName, rampStatusLabel, relativeTime, shortAddress, tokenAmount, usd } from "../format.ts";
 import type { AssetRow, TransactionDetail } from "../types.ts";
 
-type Filter = "all" | "trades" | "deposits" | "sends";
+type Filter = "all" | "trades" | "deposits" | "sends" | "ramps";
 
 const FILTERS: { label: string; value: Filter }[] = [
   { label: "All", value: "all" },
   { label: "Trades", value: "trades" },
   { label: "Deposits", value: "deposits" },
   { label: "Sends", value: "sends" },
+  { label: "Top-ups & cash-outs", value: "ramps" },
 ];
 
 // Deposits and sends are both transfers upstream; the server's `kind` tells them apart.
-const SERVER_TYPE: Record<Filter, string | undefined> = { all: undefined, trades: "order", deposits: "transfer", sends: "transfer" };
+const SERVER_TYPE: Record<Filter, string | undefined> = { all: undefined, trades: "order", deposits: "transfer", sends: "transfer", ramps: "ramp" };
 
 export function matchesFilter(tx: TransactionDetail, filter: Filter): boolean {
   if (filter === "all") return true;
   if (filter === "trades") return tx.type === "order";
   if (filter === "deposits") return isDeposit(tx);
+  if (filter === "ramps") return tx.type === "ramp";
   return tx.type === "transfer" && !isDeposit(tx);
 }
 
@@ -63,7 +65,15 @@ function TransactionDrawer({ id, preview, assets, onClose }: { id: string; previ
       if (t.received && Number(t.received) > 0) rows.push(["Received", tokenAmount(t.received, symbol)]);
       if (t.fee && Number(t.fee) > 0) rows.push(["Fee", tokenAmount(t.fee, symbol)]);
     }
-    const hash = tx.tx_hash ?? tx.order?.tx_hash ?? tx.transfer?.tx_hash;
+    if (tx.ramp) {
+      const r = tx.ramp;
+      rows.push(["Provider", rampProviderName(r.payment_method)], ["Direction", r.direction === "onramp" ? "Top-up" : "Cash-out"], ["Progress", rampStatusLabel(r)]);
+      rows.push(["Requested", usd(r.amount)]);
+      if (r.fiat_amount && Number(r.fiat_amount) > 0) rows.push([r.direction === "onramp" ? "Paid" : "Paid out", `${usd(r.fiat_amount)} ${r.fiat_currency ?? ""}`.trim()]);
+      if (r.fee_amount && Number(r.fee_amount) > 0) rows.push(["Provider fee", `${tokenAmount(r.fee_amount)} ${r.fee_currency ?? ""}`.trim()]);
+      if (r.chain) rows.push(["Network", chainName(r.chain) || r.chain]);
+    }
+    const hash = tx.tx_hash ?? tx.order?.tx_hash ?? tx.transfer?.tx_hash ?? tx.ramp?.tx_hash;
     if (hash) rows.push(["Tx hash", shortAddress(hash)]);
   }
   return (
@@ -104,7 +114,7 @@ export function Activity() {
   const rows = all.filter((tx) => matchesFilter(tx, filter));
 
   return (
-    <Page title="Activity" subtitle="Every trade, deposit and send on your account.">
+    <Page title="Activity" subtitle="Every trade, deposit, send, top-up and cash-out on your account.">
       <div className="flex gap-2">
         {FILTERS.map((f) => {
           const active = f.value === filter;

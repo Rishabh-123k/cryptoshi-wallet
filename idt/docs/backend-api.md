@@ -368,6 +368,43 @@ Each row gains:
 
 ---
 
+## Ramps: top-ups and cash-outs (auth)
+
+Wraps the True Markets Gateway ramps (`POST/GET /v1/gateway/ramps`, `GET /ramps/{id}`, `POST /ramps/{id}/prepare`, `POST /ramps/{id}/execute`), on behalf of the customer's gateway user.
+
+What the Gateway requires (gateway.yaml, checked 2026-11-27):
+- `CreateRampRequest` is `{payment_method: PAYPAL|COINBASE|APPLE_PAY|GOOGLE_PAY, direction: onramp|offramp, amount, channel?}`. `amount` is a decimal string, above 0 and at most 100000. **There is no chain or network parameter**: True Markets picks the settlement chain and reports it as `chain` on the ramp.
+- `APPLE_PAY` and `GOOGLE_PAY` are onramp-only and need `channel` (we always send `web`). Venmo and Zelle don't exist.
+- An onramp has nothing to sign. It is subject to provider preconditions: **phone verification, accepted provider terms, an active wallet and amount limits** (error codes `phone_not_verified`, `phone_verification_expired`, `amount_below_minimum`, `amount_above_maximum`, `guest_checkout_limit_exceeded`, `guest_checkout_unavailable`). The spec documents no KYC step of its own and no endpoint to verify a phone.
+- An offramp: create → the user finishes the provider page (`redirect_url`) → `prepare` returns the unsigned USDC transfer to the provider's deposit address → `execute` with `{transfer_id, signatures, auth_type}`. Uncovered balances answer `422 insufficient_balance`; funds on another chain come back as a `bridge_plan` to sign first.
+- Statuses: `created` (until funds move) → `pending` → `completed` | `failed` | `expired`. Rate limit: money movement (200/min, 3,000/day per org).
+
+### `POST /api/ramps/onramp` `{provider, amount_usd, chain?}`
+`provider` is one of PAYPAL, APPLE_PAY, GOOGLE_PAY, COINBASE; `amount_usd` has at most 2 decimals. `chain` (solana|base) is recorded for display only, since the API takes none. Returns 201 `{ramp_id, redirect_url, provider, provider_name, amount_usd, requested_chain, status: "created"}`. Open `redirect_url` in a new tab. Allowed under DRY_RUN: nothing is signed from the wallet, and the customer pays on the provider page.
+
+### `POST /api/ramps/offramp` `{provider, amount_usd}`
+`provider` is PAYPAL or COINBASE. Capped by `MAX_ORDER_USD` (`400 over_cap`). Under DRY_RUN nothing is created upstream: the response is `status: "simulated"` with a `dryrun-ramp-…` id and `simulated.reason`, and the rest of the flow runs against it. Live: 201 `{ramp_id, redirect_url, status: "created"}`. A `bridge_plan` is refused with `422 bridge_required`, never signed implicitly.
+
+### `POST /api/ramps/:id/prepare`
+After the provider page. Live: calls upstream prepare and caches the payloads. Returns `{ramp_id, transfer_id, amount_usd, provider, simulated, confirm: {token, expires_at, usd_amount}}`. The confirmation lives 60 s.
+
+### `POST /api/ramps/:id/execute` `{confirm_token}`
+Checks the token (`403 confirm_invalid`) and its 60 s life (`409 quote_stale`). Simulated ramps answer `{status: "dry_run"}`. Live cash-outs run one at a time and count against `MAX_TOTAL_USD` together with live trades (`400 over_total_cap`). Payloads older than 20 s are prepared again before signing. Returns `{ramp_id, status: "pending", tx_hash, explorer_url}`.
+
+### `GET /api/ramps?status=&cursor=&limit=`, `GET /api/ramps/:id`
+Relayed `RampDetail` rows. Ramps also appear in `GET /api/transactions` as `type: "ramp"` (kind `ramp`), with the `ramp` object.
+
+### Ramp error codes
+| Code | Status | Meaning |
+|---|---|---|
+| `phone_not_verified`, `phone_verification_expired` | 422 | The provider needs a verified phone on the TM account. cryptoshi can't verify phones. |
+| `provider_terms` | 422 | The provider's terms haven't been accepted. |
+| `amount_below_minimum`, `amount_above_maximum` | 422 | Outside the provider's limits (named when the gateway sends them in `metadata`). |
+| `guest_checkout_limit_exceeded`, `guest_checkout_unavailable` | 422 | Provider guest-checkout limits. |
+| `region_unavailable` | 403 | The provider isn't available in the customer's region. |
+| `insufficient_balance`, `bridge_required` | 422 | Not enough USDC, or it's on another chain. |
+| `over_cap`, `over_total_cap` | 400 | TradeGuard caps. |
+
 ## Jars (auth)
 
 A jar is a named pot of cash set aside from the wallet's USDC. It is a **ledger allocation** stored on the customer record (`jars[]`, the same atomic JSON write as the watchlist): nothing moves on-chain. Cash is the spendable (`available`) USDC across all chains, from `balances`.

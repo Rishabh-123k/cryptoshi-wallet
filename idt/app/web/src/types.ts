@@ -164,6 +164,54 @@ export interface TransactionDetail {
   failure_reason: string | null;
   order?: OrderDetail;
   transfer?: TransferDetail;
+  ramp?: RampDetail;
+}
+
+export type RampProvider = "PAYPAL" | "APPLE_PAY" | "GOOGLE_PAY" | "COINBASE";
+export type RampStatus = "created" | "pending" | "completed" | "failed" | "expired";
+
+export interface RampDetail {
+  id: string;
+  payment_method: RampProvider;
+  direction: "onramp" | "offramp";
+  status: RampStatus | "simulated";
+  amount: string;
+  chain?: string;
+  asset_symbol?: string;
+  asset_amount?: string;
+  fiat_currency?: string;
+  fiat_amount?: string;
+  fee_amount?: string;
+  fee_currency?: string;
+  wallet_address?: string;
+  provider_wallet_address?: string;
+  tx_hash?: string;
+  redirect_url?: string;
+  failure_reason?: string;
+  created_at?: string;
+  updated_at?: string;
+  completed_at?: string;
+  simulated?: boolean;
+}
+
+export interface CreatedRamp {
+  ramp_id: string;
+  redirect_url: string | null;
+  provider: RampProvider;
+  provider_name: string;
+  amount_usd: string;
+  status: "created" | "simulated";
+  requested_chain?: string | null;
+  simulated?: { reason: string } | null;
+}
+
+export interface PreparedOfframp {
+  ramp_id: string;
+  transfer_id: string | null;
+  amount_usd: string;
+  provider: RampProvider;
+  simulated: boolean;
+  confirm: { token: string; expires_at: string; usd_amount: number };
 }
 
 export interface Page<T> {

@@ -14,7 +14,13 @@ import type {
   BalancesResponse,
   CreateOrderRequest,
   CreateOrderResponse,
+  CreateRampRequest,
+  CreateRampResponse,
   CreateTransferRequest,
+  ListRampsQuery,
+  RampDetail,
+  RampTransferExecuteResponse,
+  RampTransferPrepareResponse,
   ExecuteOrderResponse,
   OrderDetail,
   OrganizationUser,
@@ -172,4 +178,32 @@ export function listTransfers(userId: string, q: ListTransfersQuery = {}): Promi
 export function listTransactions(userId: string, q: ListTransactionsQuery = {}): Promise<Page<TransactionDetail>> {
   const params = { limit: q.limit ?? 50, cursor: q.cursor, type: q.type?.join(","), id: q.id };
   return tmFetch(`${GATEWAY}/transactions${query(params)}`, { onBehalfOf: userId });
+}
+
+// ---- Ramps: fiat in and out through PayPal, Coinbase, Apple Pay or Google Pay ----------------------
+
+// An onramp has nothing to sign: the user pays on the provider's redirect_url. An offramp is created here,
+// completed on the provider page, then its on-chain transfer is prepared, signed and executed below.
+export function createRamp(userId: string, ramp: CreateRampRequest): Promise<CreateRampResponse> {
+  return tmFetch(`${GATEWAY}/ramps`, { method: "POST", onBehalfOf: userId, body: ramp });
+}
+
+export function listRamps(userId: string, q: ListRampsQuery = {}): Promise<Page<RampDetail>> {
+  return tmFetch(`${GATEWAY}/ramps${query({ limit: q.limit ?? 50, cursor: q.cursor, status: q.status })}`, { onBehalfOf: userId });
+}
+
+export function getRamp(userId: string, rampId: string): Promise<RampDetail> {
+  return tmFetch(`${GATEWAY}/ramps/${encodeURIComponent(rampId)}`, { onBehalfOf: userId });
+}
+
+export function prepareRamp(userId: string, rampId: string): Promise<RampTransferPrepareResponse> {
+  return tmFetch(`${GATEWAY}/ramps/${encodeURIComponent(rampId)}/prepare`, { method: "POST", onBehalfOf: userId });
+}
+
+export function executeRamp(userId: string, rampId: string, transferId: string, signatures: string[]): Promise<RampTransferExecuteResponse> {
+  return tmFetch(`${GATEWAY}/ramps/${encodeURIComponent(rampId)}/execute`, {
+    method: "POST",
+    onBehalfOf: userId,
+    body: { transfer_id: transferId, signatures, auth_type: "api_key" },
+  });
 }
