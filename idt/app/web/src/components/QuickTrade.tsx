@@ -1,12 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useAssets, useMarketDetail, usePortfolio } from "../api.ts";
-import { chainName, holdings, sanitizeDecimal, tokenAmount, usd } from "../format.ts";
+import { buyChoiceNote, chainName, chooseBuyListing, holdings, sanitizeDecimal, tokenAmount, usd } from "../format.ts";
 import { useTradeGuard } from "../idt.ts";
 import { orderErrorView, quickTradeKey, sellChips, useOrderTicket, type Side } from "../orderTicket.ts";
 import type { BalanceItem, CatalogListing } from "../types.ts";
 import { OddsStrip } from "./OddsStrip.tsx";
-import { JarDipWarning, useFreeCash } from "./JarDip.tsx";
+import { JarDipWarning, useFreeCash, useFreeCashByChain } from "./JarDip.tsx";
 import { AssetTile, Badge, Banner, Button, DetailRow, Drawer, Label, SettlementNotice, Spinner, TextButton } from "./ui.tsx";
 
 export function OrderError({ err, onRetry }: { err: Error; onRetry: () => void }) {
@@ -262,8 +262,25 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
 function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClose: () => void }) {
   const detail = useMarketDetail(target.symbol, "24h");
   const guard = useTradeGuard();
+  const cashByChain = useFreeCashByChain();
+  // A listing the user switched to from the "your cash is on another chain" note.
+  const [switchedTo, setSwitchedTo] = useState<string | null>(null);
   const d = detail.data;
-  const listing = d && (target.assetId ? (d.listings.find((l) => l.id === target.assetId) ?? (d.id === target.assetId ? d : undefined)) : d);
+  const choice = d && d.listings.length ? chooseBuyListing(d.listings, cashByChain) : null;
+  const wanted = switchedTo ?? target.assetId;
+  // No listing named: a buy takes the best-priced listing on a chain with free cash (see chooseBuyListing).
+  const listing =
+    d &&
+    (wanted
+      ? (d.listings.find((l) => l.id === wanted) ?? (d.id === wanted ? d : undefined))
+      : target.side === "buy" && choice?.listing
+        ? choice.listing
+        : d);
+  const buying = target.side === "buy" && !switchedTo;
+  const unfunded = listing && listing.orderable && listing.chain ? !((cashByChain[listing.chain] ?? 0) > 0) : false;
+  // A funded alternative exists when the chooser landed somewhere else that does have cash.
+  const alternative = choice?.funded && choice.listing && listing && choice.listing.id !== listing.id ? choice.listing : null;
+  const note = choice && listing && !target.assetId && !switchedTo && choice.listing?.id === listing.id ? buyChoiceNote(choice) : null;
   const tradeHref = listing
     ? `/trade?${new URLSearchParams({ asset: listing.id, side: target.side, ...(listing.asset_class === "stock" ? { symbol: listing.symbol } : {}) })}`
     : "/trade";
@@ -293,7 +310,24 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
       {listing && !listing.orderable && (
         <Banner title="Not tradeable here">{listing.unavailable_reason ?? "This listing can't be traded from this wallet."}</Banner>
       )}
-      {listing && listing.orderable && <QuickTicket listing={listing} initialSide={target.side} />}
+      {buying && note && d && d.listings.length > 1 && <span className="-mt-2 text-xs text-faint">{note}</span>}
+      {buying && unfunded && listing && (
+        <Banner title={`No free cash on ${chainName(listing.chain)}`}>
+          <span className="flex flex-col items-start gap-2">
+            <span>
+              {listing.symbol} settles on {chainName(listing.chain)}
+              {choice?.cashChains.length ? `, and your cash is on ${choice.cashChains.map(chainName).join(" and ")}` : ""}.{" "}
+              {alternative ? `${alternative.symbol} on ${chainName(alternative.chain)} can be bought with the cash you have.` : "Move USDC there first or add funds."}
+            </span>
+            {alternative && (
+              <Button variant="secondary" className="h-11 px-3 text-xs md:h-8" onClick={() => setSwitchedTo(alternative.id)}>
+                Buy {alternative.symbol} on {chainName(alternative.chain)} instead
+              </Button>
+            )}
+          </span>
+        </Banner>
+      )}
+      {listing && listing.orderable && <QuickTicket key={listing.id} listing={listing} initialSide={target.side} />}
       <Link to={tradeHref} onClick={onClose} className="mt-auto text-sm text-muted">
         Advanced: open the full Trade page →
       </Link>

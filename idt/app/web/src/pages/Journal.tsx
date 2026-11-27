@@ -175,7 +175,7 @@ export function Journal() {
         <ErrorState
           title="Couldn't load the journal"
           error={journal.error}
-          offline="Journal storage is offline (Snowflake unavailable). Trades still execute; they'll appear here once storage is back."
+          offline="Journal storage is offline right now. Trades still execute; they'll appear here once storage is back."
           onRetry={() => void journal.refetch()}
           retrying={journal.isFetching}
         />

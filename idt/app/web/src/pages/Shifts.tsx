@@ -218,7 +218,7 @@ export function Shifts() {
         <ErrorState
           title="Couldn't load shifts"
           error={rows.error}
-          offline="Shift history is stored in Snowflake, which is offline right now. Shifts will reappear once storage is back."
+          offline="Shift history storage is offline right now. Shifts will reappear once storage is back."
           onRetry={() => void rows.refetch()}
           retrying={rows.isFetching}
         />

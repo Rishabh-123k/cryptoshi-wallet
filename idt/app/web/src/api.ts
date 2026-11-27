@@ -56,7 +56,7 @@ export async function api<T>(path: string, init: { method?: "GET" | "POST" | "PA
   return data as T;
 }
 
-/** 502/503: an upstream (the engine's Snowflake store, True Markets) is down, not a bad request. */
+/** 502/503: an upstream (the engine's storage, True Markets) is down, not a bad request. */
 export function isUpstreamDown(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 502 || err.status === 503);
 }

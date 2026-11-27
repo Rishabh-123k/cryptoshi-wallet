@@ -56,7 +56,7 @@ function Answer({ r, n }: { r: AskResponse; n: number }) {
 
       {(r.numbers.length > 0 || r.state.length > 0) && (
         <div className="flex flex-col gap-2">
-          <Label>The numbers · straight from Snowflake, not from the model</Label>
+          <Label>The numbers · straight from storage, not from the model</Label>
           <div className="overflow-hidden rounded-xl border border-line">
             <table className="w-full border-collapse text-[13px]">
               <thead>
@@ -116,7 +116,7 @@ function Answer({ r, n }: { r: AskResponse; n: number }) {
 
       {r.posts.length > 0 && (
         <div className="flex flex-col gap-2">
-          <Label>Posts retrieved from Snowflake by similarity</Label>
+          <Label>Posts retrieved from storage by similarity</Label>
           {r.posts.map((p) => (
             <div
               key={p.ref}
@@ -204,12 +204,12 @@ export function Ask() {
         </div>
       </Card>
 
-      {ask.isPending && <Spinner label="Retrieving from Snowflake and writing a grounded answer" />}
+      {ask.isPending && <Spinner label="Retrieving from storage and writing a grounded answer" />}
       {ask.error && (
         <ErrorState
           title="Couldn't answer"
           error={ask.error}
-          offline="Ask retrieves from Snowflake, which is offline right now. Try again once storage is back."
+          offline="Ask's storage is offline right now. Try again once storage is back."
         />
       )}
       {history.map((r, i) => (

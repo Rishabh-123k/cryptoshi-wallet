@@ -3,6 +3,16 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-27 15:25 — frontend-agent — fix(web): Buy defaults to a listing you can fund; accurate 24/7 pill; storage wording; favicon 404
+- `idt/app/web/src/format.ts`: new pure helpers. `freeCashByChain` gives free dollar stables (USDC, plus PYUSD, which converts on the same chain) per chain, capped by the cash not in jars. `chooseBuyListing` prefers the best-priced orderable listing on a chain with free cash, falls back to the best overall, and reports `funded` and `cashChains`. `buyChoiceNote` writes the "Buys X on Y…" line.
+- `components/JarDip.tsx`: `useFreeCashByChain()` hook. `pages/AssetDetail.tsx`: the position card's Buy uses the chooser. NVDA now opens NVDAX on Solana (where the cash is) instead of NVDAC on Base. The note says why ("…NVDAC on Base is 413 bps cheaper, but your cash isn't there") and turns amber with a Move cash link when cash would have to move. The listings footnote explains the rule.
+- `components/QuickTrade.tsx`: a buy opened without a listing uses the chooser. When the opened listing's chain has no free cash, a banner says where the cash is and offers "Buy <alt> on <chain> instead" when a funded listing exists. The ticket remounts per listing. `pages/Browse.tsx`: a stock group's Buy opens the chooser's listing, not the first orderable one.
+- `components/AppShell.tsx`: the header pill now reads "Trading 24/7 on-chain" instead of "Markets open · 24/7". The old text contradicted the off-hours "US market closed" badge.
+- `pages/Journal.tsx`, `Shifts.tsx`, `Ask.tsx`, `components/ui.tsx`, `api.ts`: offline messages and comments say "storage" instead of Snowflake. The store is now Postgres, Snowflake or SQLite. Ask keeps "on Snowflake Cortex" for answers Cortex actually wrote.
+- The 404 on / and /add-funds was `/favicon.ico` (no icon link). It was fixed by the PWA commit's favicon links. `scratchpad/pw/net2.mjs` now reports no 4xx on either page.
+- `web/src/buyChoice.test.ts` (new): 12 cases (cash per chain, jar cap, funded preference, fallback with a move needed, no cash, unpriced listings, notes).
+- Tests: npm test 367 passed (1 skipped); `tsc -p web` clean.
+
 ## 2026-11-27 15:20 — frontend-agent — feat(web): installable PWA: manifest, icons, shell-only service worker
 - `idt/app/web/public/manifest.webmanifest` (new): name/short_name "cryptoshi", `display: standalone`, `start_url` "/", theme and background #07080a, icons 192, 512 and maskable 512.
 - `web/public/icons/*.png` (new): icon-192, icon-512, icon-maskable-512 (mark inside the 80% safe zone), apple-touch-icon (180), favicon-32. `web/public/favicon.svg` (new). All drawn from the Logo's bordered "cs" mark in `web/icons/icon.svg` / `icon-maskable.svg`.

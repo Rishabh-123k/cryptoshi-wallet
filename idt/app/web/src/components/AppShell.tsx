@@ -439,7 +439,7 @@ export function Page({ title, subtitle, children }: { title: string; subtitle: s
         </div>
         <span className="hidden h-8 shrink-0 items-center gap-2 border border-edge bg-ink px-3 font-mono text-[12px] text-muted md:flex">
           <span className="size-2 rounded-full bg-up" />
-          Markets open · 24/7
+          Trading 24/7 on-chain
         </span>
       </header>
       {children}

@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, isPriceMoved, tradeErrorTitle, useMarketDetail, usePortfolio, useToggleWatch } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { useQuickTrade } from "../components/QuickTrade.tsx";
+import { useFreeCashByChain } from "../components/JarDip.tsx";
 import { OffHoursBadge } from "../components/OffHoursBadge.tsx";
 import { OddsStrip } from "../components/OddsStrip.tsx";
 import { BucketPanels, focusDomain, Legend, SurvivalChart, TimeSeriesChart, type CurveSeries, type SeriesPoint } from "../components/charts.tsx";
@@ -24,7 +25,7 @@ import {
   TextButton,
   WatchStar,
 } from "../components/ui.tsx";
-import { bestListing, formatBps, livePriceOrNull, bucketUnit, cents, chainName, contractLabel, isPositiveDecimal, issuerLabel, sanitizeDecimal, tokenAmount, toRatio, usd, viewProb } from "../format.ts";
+import { bestListing, buyChoiceNote, chooseBuyListing, formatBps, livePriceOrNull, bucketUnit, cents, chainName, contractLabel, isPositiveDecimal, issuerLabel, sanitizeDecimal, tokenAmount, toRatio, usd, viewProb } from "../format.ts";
 import { useDebounced, useLivePrices, useNow, usePreparedFlow } from "../hooks.ts";
 import {
   EVIDENCE_ASSET,
@@ -171,7 +172,7 @@ function ListingsCard({ listings, current }: { listings: CatalogListing[]; curre
           </Link>
         );
       })}
-      {best && <span className="pt-2 text-xs text-faint">Best price = cheapest listing this wallet can order, at the live mid. Buy opens it.</span>}
+      {best && <span className="pt-2 text-xs text-faint">Best price = cheapest listing this wallet can order, at the live mid. Buy opens it when you have cash on its network, otherwise the cheapest listing where you do.</span>}
     </Card>
   );
 }
@@ -525,8 +526,11 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
   const portfolio = usePortfolio();
   const quick = useQuickTrade();
   const guard = useTradeGuard();
-  // Buy defaults to the best-priced orderable listing; without a live price it falls back to this page's listing.
-  const listing = bestListing(detail.listings).best ?? (detail.orderable ? detail : detail.listings.find((l) => l.orderable));
+  // Buy defaults to the best-priced orderable listing on a chain where there's free cash, else the best overall;
+  // with no live prices it falls back to this page's listing.
+  const choice = chooseBuyListing(detail.listings, useFreeCashByChain());
+  const listing = choice.listing ?? (detail.orderable ? detail : undefined);
+  const note = choice.listing ? buyChoiceNote(choice) : null;
   const held = (portfolio.data?.balances ?? []).filter(
     (b) => Number(b.total) > 0 && detail.listings.some((l) => b.asset_id === l.id || (b.symbol.toUpperCase() === l.symbol.toUpperCase() && b.chain === l.chain)),
   );
@@ -578,9 +582,15 @@ function PositionCard({ detail }: { detail: MarketDetail }) {
       ) : (
         <span className="text-sm text-muted">{detail.unavailable_reason ?? "None of these listings can be traded from this wallet."}</span>
       )}
-      {listing && listing.symbol !== detail.symbol && (
-        <span className="text-xs text-faint">
-          Buys {listing.symbol}, the {bestListing(detail.listings).best === listing ? "best-priced" : "tradeable"} listing.
+      {note && (detail.listings.length > 1 || !choice.funded) && (
+        <span className={`text-xs ${choice.funded ? "text-faint" : "text-amber"}`}>
+          {note}
+          {!choice.funded && choice.cashChains.length > 0 && (
+            <>
+              {" "}
+              <Link to="/send">Move cash</Link>
+            </>
+          )}
         </span>
       )}
       {listing?.asset_class === "stock" && (

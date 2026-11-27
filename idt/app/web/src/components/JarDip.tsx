@@ -1,5 +1,5 @@
-import { useJars, useMoveJar } from "../api.ts";
-import { freeCashOnChain, jarDip, usd } from "../format.ts";
+import { useAssets, useJars, useMoveJar, usePortfolio } from "../api.ts";
+import { freeCashByChain, freeCashOnChain, holdings, jarDip, usd } from "../format.ts";
 import { Banner, Button } from "./ui.tsx";
 
 /** Free cash on a chain for a buy ticket: USDC there, minus what's set aside in jars (null while jars load). */
@@ -11,6 +11,14 @@ export function useFreeCash(chainCashUsd: number | null): { free: number | null;
     inJars: jars.data ? Number(jars.data.allocated_usd) : 0,
     freeTotal,
   };
+}
+
+/** Free cash (USDC minus jar money) per chain, for picking which listing a Buy should use. Empty while loading. */
+export function useFreeCashByChain(): Record<string, number> {
+  const portfolio = usePortfolio();
+  const assets = useAssets();
+  const jars = useJars();
+  return freeCashByChain(holdings(portfolio.data, assets.data), jars.data ? Number(jars.data.available_usd) : null);
 }
 
 /**

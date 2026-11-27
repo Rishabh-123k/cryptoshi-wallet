@@ -341,6 +341,79 @@ export function bestListing<L extends { id: string; orderable: boolean; price?: 
   return { best, spreadBps };
 }
 
+/**
+ * Free cash per chain: each chain's dollar stables (USDC, plus PYUSD and the like, which convert to USDC on the
+ * same chain without a transfer), capped by the cash that isn't in jars. `freeTotalUsd` null (jars still
+ * loading) means no cap. Chains with no cash are left out.
+ */
+export function freeCashByChain(
+  rows: readonly Pick<Holding, "cash" | "stable" | "chain" | "available">[],
+  freeTotalUsd: number | null,
+): Record<string, number> {
+  const byChain: Record<string, number> = {};
+  for (const r of rows) {
+    if (!(r.cash || r.stable) || !r.chain) continue;
+    const amount = Number(r.available);
+    if (Number.isFinite(amount) && amount > 0) byChain[r.chain] = (byChain[r.chain] ?? 0) + amount;
+  }
+  for (const chain of Object.keys(byChain)) byChain[chain] = freeCashOnChain(byChain[chain]!, freeTotalUsd);
+  return byChain;
+}
+
+export interface BuyChoice<L> {
+  /** The listing a Buy opens: the cheapest orderable one on a chain with free cash, else the cheapest overall. */
+  listing: L | null;
+  /** The cheapest orderable listing anywhere (what the "best price" badge marks). */
+  best: L | null;
+  /** True when `listing` sits on a chain where the user has free cash. */
+  funded: boolean;
+  /** Chains holding free cash, most cash first; non-empty with `funded` false means cash would have to move first. */
+  cashChains: string[];
+}
+
+/**
+ * Which listing a Buy should default to. Prefers the best-priced orderable listing on a chain where the user has
+ * free cash, so a buy can settle without moving money; falls back to the best overall (then any orderable listing
+ * without a live price). Pure: pass the listings and `freeCashByChain`.
+ */
+export function chooseBuyListing<L extends { id: string; orderable: boolean; price?: string | null; chain: string | null }>(
+  listings: readonly L[],
+  cashByChain: Record<string, number>,
+): BuyChoice<L> {
+  const cashChains = Object.entries(cashByChain)
+    .filter(([, usd]) => usd > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([chain]) => chain);
+  const hasCash = (l: L) => l.chain !== null && (cashByChain[l.chain] ?? 0) > 0;
+  const { best } = bestListing(listings);
+  const fundedBest = bestListing(listings.filter(hasCash)).best;
+  const listing = fundedBest ?? best ?? listings.find((l) => l.orderable && hasCash(l)) ?? listings.find((l) => l.orderable) ?? null;
+  return { listing, best, funded: listing !== null && hasCash(listing), cashChains };
+}
+
+/** The line under a Buy button saying which listing it buys and why; null when there's nothing to buy. */
+export function buyChoiceNote<L extends { symbol: string; chain: string | null; price?: string | null }>(c: BuyChoice<L>): string | null {
+  const l = c.listing;
+  if (!l) return null;
+  const where = chainName(l.chain) || "its network";
+  const cashWhere = c.cashChains.map((ch) => chainName(ch) || ch).join(" and ");
+  if (!c.funded) {
+    const lead = `Buys ${l.symbol} on ${where}${l === c.best ? ", the best-priced listing" : ""}.`;
+    return c.cashChains.length
+      ? `${lead} Your cash is on ${cashWhere}: move USDC to ${where} first.`
+      : `${lead} Add funds on ${where} to buy it.`;
+  }
+  if (c.best && c.best !== l) {
+    const base = Number(livePriceOrNull(c.best.price));
+    const p = Number(livePriceOrNull(l.price));
+    const bps = base > 0 && p > 0 ? Math.round(((p - base) / base) * 10_000) : null;
+    return `Buys ${l.symbol} on ${where}, the best price where you have cash. ${c.best.symbol} on ${chainName(c.best.chain) || "another network"} is ${
+      bps !== null && bps > 0 ? `${formatBps(bps).replace(/^\+/, "")} ` : ""
+    }cheaper, but your cash isn't there.`;
+  }
+  return l === c.best ? `Buys ${l.symbol} on ${where}, the best-priced listing.` : `Buys ${l.symbol} on ${where}.`;
+}
+
 /** "+12 bps", "−3 bps", "0 bps". */
 export function formatBps(bps: number | null | undefined): string {
   if (bps === null || bps === undefined || !Number.isFinite(bps)) return "—";

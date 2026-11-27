@@ -306,7 +306,7 @@ export function Drawer({ title, onClose, sheet = false, children }: { title: str
 
 /**
  * A failed query: what went wrong and a Retry button, never a spinner that waits forever. `offline` replaces the
- * raw message when the upstream is down (502/503), e.g. the engine's Snowflake store.
+ * raw message when the upstream is down (502/503), e.g. the engine's storage.
  */
 export function ErrorState({
   title,

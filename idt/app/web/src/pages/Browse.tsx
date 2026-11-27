@@ -2,13 +2,14 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { TradeButtons, useHeld, useRowTradeKeys } from "../components/QuickTrade.tsx";
+import { useFreeCashByChain } from "../components/JarDip.tsx";
 import { useQueries } from "@tanstack/react-query";
 import { api, qs, useAssets, useStocks, useToggleWatch, useWatchlist } from "../api.ts";
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
 import { OffHoursBadge } from "../components/OffHoursBadge.tsx";
 import { AssetTile, Badge, Banner, Button, Card, Mono, PriceChange, Spinner, WatchStar } from "../components/ui.tsx";
-import { chainName, issuerLabel, livePriceOrNull, orderStockGroups, POPULAR_STOCKS, toRatio, usd } from "../format.ts";
+import { chainName, chooseBuyListing, issuerLabel, livePriceOrNull, orderStockGroups, POPULAR_STOCKS, toRatio, usd } from "../format.ts";
 import { useDebounced, useLivePrices } from "../hooks.ts";
 import type { CatalogListing, Issuer, PriceMap, StockGroup, StocksPage, WatchItem } from "../types.ts";
 
@@ -125,7 +126,8 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
   const p = livePrice(prices, g.headline_symbol, g);
   const navigate = useNavigate();
   const heldOf = useHeld();
-  const tradeable = g.listings.find((l) => l.orderable);
+  // Buy opens the best-priced listing on a chain with free cash (else the best overall), like the asset page.
+  const tradeable = chooseBuyListing(g.listings, useFreeCashByChain()).listing ?? undefined;
   const held = tradeable ? heldOf(tradeable) !== null : false;
   const keys = useRowTradeKeys(tradeable && p.price !== null ? { symbol: tradeable.symbol, assetId: tradeable.id } : null, held);
   return (
