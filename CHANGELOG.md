@@ -3,6 +3,19 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 07:36 — claude — deploy: cryptoshi.fly.dev is live (DRY_RUN, isolated demo)
+- Moved the project from ~/Desktop/…/OpenSource (iCloud-synced) to ~/Projects/OpenSource. Rewrote the absolute paths in idt/.venv/bin and copied the Claude memory to the new project key.
+- New Supabase project `cryptoshi-demo` (ref smcsewqjtnnuywxrsmqg, us-east-1), separate from the user's existing "Cryptoshi" project and from local data. 0001_init.sql applied. The pooler host is aws-2-us-east-1 (port 6543). The DB password is in ~/.cryptoshi-demo/db-password.
+- Fly app `cryptoshi` (iad, one machine): secrets DATABASE_URL, WALLET_SIGNER_KEY (fresh demo key), SESSION_SECRET, TM_API_KEY_JSON, DEMO_EMAIL and DEMO_PASSWORD. FORBIDDEN_SIGNER_PUBKEYS holds the live signer's public key.
+- `idt/requirements.txt`: added fastapi and uvicorn. The first deploy's engine crashed on import because they had only been installed by hand locally. Checked with a clean venv.
+- Reviewer account seeded via `fly ssh` with a real gateway user and its Solana + EVM wallets, balance $0.
+- Verified live:
+  - /api/health returns {dry_run:true, store:postgres, engine ok/postgres}.
+  - HSTS, CSP and X-Frame-Options are present.
+  - Reviewer sign-in works; trade-guard is $10/$50 dry run.
+  - Headless Chrome on desktop and 390px (/, /markets, /asset/AAPLX, /trade) showed no page errors or 5xx, with odds chips, the odds card and charts rendering.
+- READMEs: demo URL filled in. Still open: <LIVE_TX_HASH>, <VIDEO_URL>.
+
 ## 2026-11-29 07:15 — claude — deploy prep: Fly app created, demo secrets staged
 - Created the Fly app `cryptoshi`. Fresh demo signer key, session secret and reviewer password are in `~/.cryptoshi-demo` (mode 700, outside the repo). Their signer public key differs from the local live one.
 - `fly.toml`: `FORBIDDEN_SIGNER_PUBKEYS` = the local live signer's public key (not a secret), so the deployment refuses to boot with it.
