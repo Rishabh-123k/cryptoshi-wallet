@@ -3,6 +3,16 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 07:50 — claude — docs: GitHub README for cryptoshi-wallet
+- `README.md`: rewritten as the repo landing page. It covers the live demo, the feature list (wallet first, odds, Jars, ramps, mobile/PWA, themes), architecture, layout, a quick start, safety/security and credits, with screenshots from the live site in `docs/screenshots/` (reviewer account, $0).
+- `idt/app/README.md`:
+  - fork disclosure updated to the post-rewrite commit ids (5aeb254; engine ef294e4…f4a61de) and current stats (60+ commits, 128 files, +16.7k lines);
+  - the odds integration, mobile/themes, security and deployment are covered;
+  - the Gateway table now notes the /prices fallbacks;
+  - the live-trade proof is on Base;
+  - Known limitations: the price-history gaps are listed, and "no rate limiting/HTTPS" is replaced with the actual remaining gaps.
+- GitHub: set the repo homepage to https://cryptoshi.fly.dev and added topics.
+
 ## 2026-11-29 07:45 — claude — session handoff: build done; submission logistics are with the user
 - Cleanup: deleted the 97 iCloud "name 2" copies after checking each one. Every one was identical, an empty dir, or an older committed or pre-edit version. Also deleted the backup bundle from before the history scrub, which still held the old secrets.
 - Decided: judges use https://cryptoshi.fly.dev with the reviewer login (dry run). The real tiny live trade is done in the LOCAL live app. The local TM_TOKENS is CBBTC@base and ETH@base, so the trade is e.g. a $2 ETH buy on Base, not SOL.

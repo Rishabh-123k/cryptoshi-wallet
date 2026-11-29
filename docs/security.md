@@ -99,7 +99,7 @@ The CSP was checked against a production build: it has no inline scripts or styl
 
 ## Incident: secrets committed to `idt/.env.example`
 
-- **What:** an xAI API key was committed to `idt/.env.example` in commit `5302a97` (2026-10-24, "Modify .env.example with new API and Snowflake keys") and pushed to the public GitHub repo. It stayed in the file until `f8cff29` blanked it. It is still in git history (`origin/main`).
+- **What:** an xAI API key was committed to `idt/.env.example` in commit `5302a97 (now 048d2b1 after the history rewrite; the key value is REDACTED in every commit)` (2026-10-24, "Modify .env.example with new API and Snowflake keys") and pushed to the public GitHub repo. It stayed in the file until `f8cff29` blanked it. It is still in git history (`origin/main`).
 - **Action required (owner):** revoke the key at **console.x.ai** and create a new one. Keep the new one only in `idt/.env` and as a Fly secret. Treat the old key as compromised whatever happens to history.
 - **Also check:** in the same file's history, `SNOWFLAKE_PASSWORD` had a non-empty value in commits `40022b9` and `217b2bf` that doesn't look like a placeholder (inferred from its shape; the value was not read here). Rotate that Snowflake password too, unless you know it was a dummy.
 - **History rewrite:** pending the owner's decision (for example `git filter-repo` on `idt/.env.example`, then a force-push, then asking collaborators to re-clone). Revocation is what actually contains the leak. A rewrite only reduces exposure, because forks and caches may already hold the key.

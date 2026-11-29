@@ -12,28 +12,30 @@ cryptoshi is a self-custodied trading wallet built on the **True Markets Gateway
 | | |
 |---|---|
 | Live demo | https://cryptoshi.fly.dev (the reviewer login is shown on the sign-in page; DRY_RUN on, so orders are simulated) |
-| Proof of a live mainnet trade | Solana tx `<LIVE_TX_HASH>` (https://solscan.io/tx/<LIVE_TX_HASH>) |
+| Proof of a live mainnet trade | Base tx `<LIVE_TX_HASH>` (https://basescan.org/tx/<LIVE_TX_HASH>), made from the local live app |
 | Demo video | `<VIDEO_URL>` |
 
 ## What's new versus the Tensho example (pre-existing code disclosure)
 
-cryptoshi is a **fork of True Markets' own Tensho wallet example**. It was imported in commit `f8cff29` (2026-10-24, "added tensho wallet fork": 75 files, the Hono server, the `server/tm/` client, the React app). The Python engine in `../idt` started in the same repo before the fork (commits `ef294e4`…`217b2bf`), as a prediction-market distribution engine.
+cryptoshi is a **fork of True Markets' own Tensho wallet example**. It was imported in commit `5aeb254` (2026-10-24, "added tensho wallet fork": 75 files, the Hono server, the `server/tm/` client, the React app). The Python engine in `../idt` started in the same repo before the fork (commits `ef294e4`…`f4a61de`), as a prediction-market distribution engine. (Commit ids are after the 2026-11-29 history rewrite that removed leaked keys; see `docs/security.md`.)
 
 From Tensho we kept: email/password accounts, one gateway user per customer, the org-token and signer-key plumbing (`server/tm/token.ts`, `stamp.ts`, `client.ts`), and prepare → sign → execute for crypto market orders and sends.
 
-New since the fork (`git log f8cff29..HEAD`, about 25 commits; `idt/app` alone is 80 files, about +11,900/−450 lines):
+New since the fork (`git log 5aeb254..HEAD`, 60+ commits; `idt/app` alone is 128 files, about +16,700/−700 lines):
 
 | Area | What we added |
 |---|---|
 | Tokenised stocks | Stock catalog from `GET /assets?asset_class=stock` (about 2,078 listings), grouped by underlying (AAPLX / AAPLON / AAPLC → AAPL), an order allowlist, and a country pre-check through `/assets/availability` |
 | Best execution | "Listings across issuers" with a **best price** badge on the cheapest orderable listing and every other listing's spread in bps; Buy opens the best listing |
 | 24/7 | An off-hours badge ("US market closed · trading 24/7 on-chain") from a tested NYSE-hours helper with 2026 holidays and early closes |
-| Second opinion | An odds strip in QuickTrade and on the asset page (for example "43% AAPL above $360 by Mon", market or model badge), a Predictions tab with implied-probability ladders, YES/NO **views** sent as real orders, and a journal that resolves them against True Markets spot |
+| Know the odds | An **Odds block in every order ticket**: the chance of finishing above today's price, the 10–90% range, the chance of a ±X% move, the odds of beating your break-even after fees, and a market or model badge. Markets rows get a "54% odds ↑" chip, asset pages a *What the market thinks* card with a distribution sparkline, and the wallet home a **Market pulse** card for your holdings. There's also a Predictions tab with implied-probability ladders, YES/NO **views** sent as real orders, and a journal that resolves them against True Markets spot |
 | Trading UX | The QuickTrade drawer from any row, a full Trade page, open orders and cancel, a watchlist, an address book, portfolio history, and live prices over SSE |
 | Money in and out | **Ramps**: onramp via PayPal, Apple Pay, Google Pay or Coinbase (opens the provider page); offramp to PayPal or Coinbase through prepare, a confirm token and execute; ramps in Activity |
 | Live status | A relay of True Markets account events (`/v1/events`) to the browser, which refreshes a ticket's settlement and Activity the moment an order, transfer or ramp changes, with polling as the fallback |
 | Jars | Named pots of cash set aside from the wallet's stablecoins (a ledger allocation only). The trade ticket warns before a buy dips into them |
 | Safety | TradeGuard caps and confirm tokens on orders and cash-outs, `DRY_RUN` simulation labelled "simulated" everywhere, and serialized live executes |
+| Mobile and themes | A responsive layout with a bottom tab bar and bottom-sheet trade drawer, installable as a PWA with a shell-only service worker. A second, True Markets-inspired theme lives in Settings → Appearance |
+| Security | Rate-limited auth, session rotation, CSRF origin checks, CSP/HSTS headers, caps on sends, a secret-scanning pre-commit hook and CI, and an isolated public demo (its own signer key and database). See `../../docs/security.md` |
 | Engine | FastAPI service: Polymarket and Kalshi ladders → implied distributions, a lognormal fallback model, stock ladders (Kalshi index ladders scaled to SPY/QQQ), a trade and view journal, and Postgres / Snowflake / SQLite stores with automatic fallback |
 
 The `CHANGELOG.md` at the repo root lists every change with its files and test results.
@@ -55,11 +57,11 @@ Every call is made by the Node server with the org token. Per-customer calls add
 | `GET /v1/gateway/transactions` | Activity: trades, deposits, sends, top-ups and cash-outs | `routes/wallet.ts` |
 | `POST /v1/gateway/ramps`, `GET /ramps`, `GET /ramps/{id}`, `POST /ramps/{id}/prepare` → `/execute` | Add funds: onramp (PayPal, Apple Pay, Google Pay, Coinbase) and cash-out (PayPal, Coinbase) | `routes/ramps.ts`, `server/ramps.ts` |
 | `GET /v1/events` (SSE) | Live order, transfer and ramp status, relayed per user | `server/events.ts`, `routes/events.ts` |
-| `GET /v1/defi/market/prices/history`, `/history/batch`, `/prices`, `/prices/candles` | Live prices, 24h change, candles, portfolio history | `server/prices.ts`, `routes/markets.ts` |
+| `GET /v1/defi/market/prices/history`, `/history/batch`, `/prices`, `/prices/candles` | Live prices, 24h change, candles, portfolio history. When history has no points for a listing, which has been common since 2026-11-29, the price comes from the `/prices` OHLC summary | `server/prices.ts`, `routes/markets.ts` |
 | `GET /v1/defi/market/stream/bbo` (SSE) | Optional best bid/offer relay on `/api/stream/prices?bbo=1` | `routes/markets.ts` |
-| `POST /quotes` (Python SDK `compute_quote`) | BTC/ETH CeFi spot for the engine and dry-run pricing | `../idt/sources/truemarkets_client.py` |
+| `POST /quotes` (Python SDK `compute_quote`) | BTC/ETH CeFi spot for the engine and dry-run pricing. It now answers "unsupported asset" for BTC/ETH, so the engine falls back to the `/prices` close | `../idt/sources/truemarkets_client.py` |
 
-**How to verify:** sign in to the demo, open `/asset/AAPLX`, press Buy and enter $5. You get a live Gateway quote, or a quote labelled "simulated" from a restricted country (see below). `/activity` lists the account's real Gateway transactions, including the live trade above. `/add-funds` creates real provider sessions through `POST /ramps`.
+**How to verify:** sign in to the demo. `/markets` shows each stock's odds chip, and `/asset/AAPLX` shows the *What the market thinks* card. Press Buy and enter $5. You get a live Gateway quote, or a quote labelled "simulated" from a restricted country (see below). `/activity` lists the account's real Gateway transactions, including the live trade above. `/add-funds` creates real provider sessions through `POST /ramps`.
 
 ## Architecture
 
@@ -81,6 +83,7 @@ Stores: customers (Jars, watchlist, address book) in Supabase Postgres when DATA
 - `web/src`: pages for Wallet, Jars, Markets, the asset page (Overview and Predictions), Trade, Send, Add funds, Activity, Distributions, Journal and Settings. The QuickTrade drawer is `components/QuickTrade.tsx`.
 - `server/`: `tm/` is the Gateway client (fetch plus node:crypto only). `routes/` holds the HTTP API. `trading.ts` and `ramps.ts` map errors to plain messages. `events.ts` is the account-event hub. The full route contract is in `../docs/backend-api.md`.
 - `../idt`: the engine (`idt/api.py`, `model/`, `sources/`, `store/`) and its pytest suite.
+- **Deployment** (`../../DEPLOY.md`): one Fly.io machine runs the Node server and the engine, with Supabase Postgres for storage. The public demo has its **own** signer key and Supabase project, and `FORBIDDEN_SIGNER_PUBKEYS` makes it refuse to boot with the live key.
 
 ## Run it locally
 
@@ -101,7 +104,7 @@ npm run dev                     # engine :8787, API :4747, web http://localhost:
 ## Safety
 
 - **`DRY_RUN` is on by default.** Anything but the literal `DRY_RUN=false` keeps execution off. Quotes still come from the Gateway, but nothing is signed or sent. A trade that can't be quoted for real (unfunded, restricted country, no market) is priced from market data and labelled **simulated** in the ticket, the settlement notice, Activity and the journal. Cash-outs are simulated end to end and labelled the same way.
-- **Caps (TradeGuard):** `MAX_ORDER_USD` (default $10) per order and per cash-out, and `MAX_TOTAL_USD` (default $50) across all live trades and cash-outs. Live executes run one at a time, so two can't both pass the cap check.
+- **Caps (TradeGuard):** `MAX_ORDER_USD` (default $10) per order, send and cash-out, and `MAX_TOTAL_USD` (default $50) across all live trades, sends and cash-outs. Live executes run one at a time, so two can't both pass the cap check.
 - **Confirm tokens:** every order, cancel and cash-out is prepared first. Execute needs the server-issued token, which expires after 60 s. Payloads older than 20 s are prepared again before signing.
 - **Signing:** the server signs only payloads it received from True Markets, never anything the browser sends. A cash-out that would need a cross-chain bridge plan is refused rather than signed implicitly.
 - No model or agent places orders. Every trade is a customer click on a reviewed quote.
@@ -118,4 +121,5 @@ True Markets restricts tokenised stocks by the requesting country, and every cal
 - Market orders only. Limit orders exist only on the 14 CeFi listings, which are browse-only here, and there's no shorting (a NO view sells a token you already hold).
 - Prepared quotes and cash-outs live in server memory. A restart between review and confirm asks you to review again.
 - Prediction odds are as good as their source: market ladders where they exist, otherwise a lognormal model on realized volatility, labelled "model".
-- Not production-hardened: there's no rate limiting, no HTTPS termination and no shared state across instances.
+- **Price history gaps:** True Markets' history service returns no points for many listings, for example AAPLX, ETH and SOL as of 2026-11-29. Prices fall back to the `/prices` summary, but candle charts stay empty for those listings.
+- Not production-hardened for real money at scale: there's no two-factor sign-in yet, sends have no confirm token, the spending totals live in memory, and there's no shared state across instances. The full list is in `../../docs/security.md`.
