@@ -7,7 +7,7 @@ cryptoshi is a trading wallet for crypto and about 2,000 tokenised US stocks, bu
 | | |
 |---|---|
 | **Live demo** | **https://cryptoshi.fly.dev**. The reviewer login is shown on the sign-in page. Dry run: quotes are real and orders are simulated. |
-| Live mainnet trade | `<LIVE_TX_HASH>` |
+| Live mainnet trade | A $5 ETH buy on Base, made from the local live app: [`0xf3cb507e…ea532908`](https://basescan.org/tx/0xf3cb507eebd467d224ea2b05c9ff799e4edc63704d03934182da7819ea532908) (block 63,959,981) |
 | Demo video | `<VIDEO_URL>` |
 | Judge guide | **[idt/app/README.md](idt/app/README.md)**: what's new versus the Tensho example, every Gateway endpoint mapped to a feature, how to verify, safety |
 

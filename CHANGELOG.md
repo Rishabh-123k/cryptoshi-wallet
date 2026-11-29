@@ -3,6 +3,13 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 — Live trade hash and demo video
+- **What:** Filled in the live mainnet trade hash in both READMEs (a $5.00 ETH buy on Base, tx 0xf3cb507e…ea532908, block 63,959,981, verified as successful through the Base RPC). Built a no-voiceover demo video: 13 slides with fresh screenshots of the live demo, the user's trade recording, and an end card showing the tx hash. The video lives outside the repo, in ~/Movies/cryptoshi/.
+- **Why:** These were the last items for the submission.
+- **Files:** README.md, idt/app/README.md
+- **State:** done
+- **Next:** Upload the video and replace `<VIDEO_URL>` in README.md. Submit the DevSpot form. Revoke the leaked xAI key and rotate the Snowflake password.
+
 ## 2026-11-29 07:50 — claude — docs: GitHub README for cryptoshi-wallet
 - `README.md`: rewritten as the repo landing page. It covers the live demo, the feature list (wallet first, odds, Jars, ramps, mobile/PWA, themes), architecture, layout, a quick start, safety/security and credits, with screenshots from the live site in `docs/screenshots/` (reviewer account, $0).
 - `idt/app/README.md`:
