@@ -3,6 +3,13 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 — Demo video link
+- **What:** Replaced the `<VIDEO_URL>` placeholder in README.md and idt/app/README.md with the YouTube link (https://youtu.be/O6MjFIwc6C4).
+- **Why:** The video is uploaded.
+- **Files:** README.md, idt/app/README.md
+- **State:** done
+- **Next:** Submit the DevSpot form and screenshot the confirmation. Revoke the xAI key and rotate the Snowflake password.
+
 ## 2026-11-29 — Live trade hash and demo video
 - **What:** Filled in the live mainnet trade hash in both READMEs (a $5.00 ETH buy on Base, tx 0xf3cb507e…ea532908, block 63,959,981, verified as successful through the Base RPC). Built a no-voiceover demo video: 13 slides with fresh screenshots of the live demo, the user's trade recording, and an end card showing the tx hash. The video lives outside the repo, in ~/Movies/cryptoshi/.
 - **Why:** These were the last items for the submission.

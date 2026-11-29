@@ -13,7 +13,7 @@ cryptoshi is a self-custodied trading wallet built on the **True Markets Gateway
 |---|---|
 | Live demo | https://cryptoshi.fly.dev (the reviewer login is shown on the sign-in page; DRY_RUN on, so orders are simulated) |
 | Proof of a live mainnet trade | Base tx [`0xf3cb507eebd467d224ea2b05c9ff799e4edc63704d03934182da7819ea532908`](https://basescan.org/tx/0xf3cb507eebd467d224ea2b05c9ff799e4edc63704d03934182da7819ea532908), a $5.00 ETH buy made from the local live app on 2026-11-29 (block 63,959,981) |
-| Demo video | `<VIDEO_URL>` |
+| Demo video | [https://youtu.be/O6MjFIwc6C4](https://youtu.be/O6MjFIwc6C4) |
 
 ## What's new versus the Tensho example (pre-existing code disclosure)
 
