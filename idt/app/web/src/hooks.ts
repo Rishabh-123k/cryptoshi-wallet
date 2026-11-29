@@ -250,7 +250,9 @@ export function startLiveFeed({
         .then((p) => !stopped && onPrices(p))
         .catch(() => undefined);
     void tick();
-    timer = timers.setInterval(tick, pollMs);
+    // Called unbound: window.setInterval invoked as timers.setInterval (this = timers) throws "Illegal invocation".
+    const every = timers.setInterval;
+    timer = every(tick, pollMs);
   }
 
   if (!createSource) {
@@ -279,7 +281,8 @@ export function startLiveFeed({
   return () => {
     stopped = true;
     source?.close();
-    if (timer !== null) timers.clearInterval(timer);
+    const clear = timers.clearInterval;
+    if (timer !== null) clear(timer);
   };
 }
 
