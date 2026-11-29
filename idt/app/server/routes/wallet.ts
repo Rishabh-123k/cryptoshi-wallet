@@ -75,6 +75,13 @@ export function walletRoutes({ gateway, assets, prices }: AppDeps) {
     }
   }
 
+  // Which underlying a holding tracks (AAPLX → AAPL, CBBTC → BTC), so the web can ask the engine for its odds.
+  function withUnderlying<B extends BalanceItem>(b: B): B & { underlying: string | null; asset_class: "crypto" | "stock" | null } {
+    const listing = b.asset_id ? assets.byId(b.asset_id) : undefined;
+    const entry = listing ? assets.entry(listing) : assets.bySymbol(b.symbol)[0];
+    return { ...b, underlying: entry?.underlying ?? null, asset_class: entry?.asset_class ?? null };
+  }
+
   function priceKey(symbol: string) {
     const entry = assets.bySymbol(symbol)[0];
     return { symbol, economic_asset_id: entry?.economic_asset_id ?? null };
@@ -84,12 +91,13 @@ export function walletRoutes({ gateway, assets, prices }: AppDeps) {
     .get("/portfolio", requireCustomer, async (c) => {
       const userId = gatewayUserId(c.var.customer);
       try {
-        return c.json(await gateway.portfolio(userId));
+        const portfolio = await gateway.portfolio(userId);
+        return c.json({ ...portfolio, balances: portfolio.balances.map(withUnderlying) });
       } catch (err) {
         // Conductor answers 503 when it cannot price the portfolio; quantities are still worth showing.
         if (!(err instanceof TMError) || err.status !== 503) throw err;
         const { data } = await gateway.balances(userId);
-        return c.json({ priced: false, balances: data });
+        return c.json({ priced: false, balances: data.map(withUnderlying) });
       }
     })
     // Today's holdings revalued along the window's price history. It doesn't replay trades or deposits,

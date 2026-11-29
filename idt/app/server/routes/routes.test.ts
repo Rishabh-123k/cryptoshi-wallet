@@ -422,7 +422,26 @@ describe("wallet routes", () => {
     const res = await get("/api/portfolio", cookie);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ priced: false, balances });
+    expect(await res.json()).toEqual({ priced: false, balances: [{ symbol: "USDC", total: "3", underlying: null, asset_class: null }] });
+  });
+
+  it("tags each holding with the underlying it tracks", async () => {
+    const balances = [
+      { symbol: "AAPLX", asset_id: AAPLX.id, total: "2" },
+      { symbol: "SOL", total: "1" },
+      { symbol: "NOTLISTED", total: "4" },
+    ];
+    gateway.portfolio.mockResolvedValueOnce({ total_usd: "650", balances } as unknown as Awaited<ReturnType<Gateway["portfolio"]>>);
+
+    const res = await get("/api/portfolio", cookie);
+
+    const body = (await res.json()) as { total_usd: string; balances: { symbol: string; underlying: string | null; asset_class: string | null }[] };
+    expect(body.total_usd).toBe("650");
+    expect(body.balances.map((b) => [b.symbol, b.underlying, b.asset_class])).toEqual([
+      ["AAPLX", "AAPL", "stock"],
+      ["SOL", "SOL", "crypto"],
+      ["NOTLISTED", null, null],
+    ]);
   });
 
   it("relays a portfolio error other than 503 instead of falling back", async () => {
