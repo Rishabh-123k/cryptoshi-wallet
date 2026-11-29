@@ -3,6 +3,11 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 07:15 — claude — deploy prep: Fly app created, demo secrets staged
+- Created the Fly app `cryptoshi`. Fresh demo signer key, session secret and reviewer password are in `~/.cryptoshi-demo` (mode 700, outside the repo). Their signer public key differs from the local live one.
+- `fly.toml`: `FORBIDDEN_SIGNER_PUBKEYS` = the local live signer's public key (not a secret), so the deployment refuses to boot with it.
+- Staged Fly secrets: WALLET_SIGNER_KEY, SESSION_SECRET, TM_API_KEY_JSON, DEMO_EMAIL, DEMO_PASSWORD. DATABASE_URL is still pending: the separate Supabase demo project needs `supabase login`.
+
 ## 2026-11-29 06:07 — claude — feat: Market pulse card on the wallet home
 - `idt/app/server/routes/wallet.ts`: `/api/portfolio` balances (priced and unpriced) now carry `underlying` and `asset_class` from the catalog (AAPLX → AAPL stock, CBBTC → BTC; null when unlisted). Holdings had no way to say which underlying they track. `routes.test.ts`: new test; the unpriced-fallback expectation now includes the two null fields.
 - `idt/app/web/src/pulse.ts` (new) + `pulse.test.ts` (5 tests): `holdingPulse` (non-cash, non-stable, largest first, one slot per underlying, max 3), `watchPulse`, `pulsePick` (watchlist only when no holding is priceable). Uses `oddsKeyFor`, so BTC/ETH wrappers map the same way as everywhere else.
