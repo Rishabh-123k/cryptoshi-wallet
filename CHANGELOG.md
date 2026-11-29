@@ -3,6 +3,32 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 00:32 — security-agent — security hardening: demo isolation, auth and sessions, CSRF, headers, send caps
+- **Demo isolation** (`c57f44f`):
+  - `idt/app/server/env.ts`, `tm/stamp.ts`: new `FORBIDDEN_SIGNER_PUBKEYS`. Any process that loads the signer refuses to start when its public key is listed.
+  - `deploy/start.sh` refuses to boot while the list is empty. `fly.toml` has an empty placeholder with a comment.
+  - `server/signer-pubkey.ts` (`npm run signer:pubkey`): prints only the local signer's compressed public key.
+  - `server/db-tool.ts`: `db:import` refuses without `CRYPTOSHI_IMPORT_CONFIRM=copy-real-accounts`, before connecting.
+  - `server/demo-seed.ts`: refuses a database without an explicit `WALLET_SIGNER_KEY`.
+  - `DEPLOY.md`, `supabase/README.md`: a separate demo Supabase project, a fresh signer key (node ECDH one-liner, the server's own 64-hex scalar format) and a fresh `SESSION_SECRET` (`openssl rand -hex 32`). No import for the demo. The seed fallback passes the demo key.
+- **Auth, sessions, CSRF and headers** (`ddd9a27`):
+  - `server/rate-limit.ts` (new): sliding windows, plus `clientIp` (Fly-Client-IP only on Fly).
+  - `routes/auth.ts`: per-IP and per-email/account limits with 429 and Retry-After. Decoy scrypt for unknown emails. Passwords 8 to 256 characters.
+  - `session.ts`: a nonce and issue time in the cookie, rotated on sign-in, revoked on logout, 7-day lifetime enforced on the server, `Secure` on https. Old-format cookies sign in again once.
+  - `server/security.ts` (new): `hono/secure-headers` (CSP, HSTS on https only, nosniff, Referrer-Policy, X-Frame-Options DENY, Permissions-Policy), `/api` `Cache-Control: no-store`, and an Origin/Sec-Fetch-Site check on state-changing `/api` requests.
+  - `http.ts`: `ApiError` carries response headers. `app.ts` wires it in, with optional `appUrl`.
+- **Send caps** (`0a8152c`): `routes/transfers.ts` had only the DRY_RUN check. It now applies `MAX_ORDER_USD` on prepare and execute, refuses unpriced tokens live, and adds a serialized `MAX_TOTAL_USD` check. `pending.ts` gains `peek`.
+- `docs/security.md` (new): the threat model (public demo vs live local), the controls mapped to ASVS 5.0 and OWASP Secure Headers, the money-movement review, 12 known gaps, and the `5302a97` xAI key incident.
+- Tests: npm test 409 passed, 1 skipped. Typecheck clean. New tests cover the forbidden signer, signer:pubkey, the import confirmation, the sliding window, the rate limits, cookie flags and rotation, logout revocation, expiry, CSRF accept and refuse cases, headers, and the send caps.
+- Smoke test: a fake-deps harness on :4799 (no True Markets calls, `.env` not loaded) confirmed the headers, the CSRF 403 and a 429 with `Retry-After: 900` over real HTTP. Headless Chrome rendered the production login page with no CSP violations.
+- **State:** done. Signed-in pages weren't browser-checked under the CSP (that needs a seated wallet).
+- **Next (owner):**
+  - Revoke the xAI key at console.x.ai. Rotate the Snowflake password from `40022b9`, which looks non-placeholder.
+  - Decide on a history rewrite.
+  - Run `npm run signer:pubkey` and paste the output into `fly.toml`.
+  - Local browser sessions sign in again once (new cookie format). The running :4747 server picks up the changes only after a restart.
+  - Gaps to consider: MFA, a breached-password check, scrypt N=2^17, a confirm token for sends, and a shared total-cap ledger.
+
 ## 2026-11-29 05:25 — claude — chore(security): pre-commit secret scan + CI gitleaks; trade ticket first on phones
 - Incident: commit `5302a97` (2026-10-24) put a real xAI API key in `idt/.env.example`, and it was pushed to the PUBLIC GitHub repo. The key was removed from the file later but is still in the history. The owner must revoke it at console.x.ai. A history rewrite is pending the owner's decision. No wallet key, DB URL or TM key was ever committed (history scanned).
 - `.githooks/pre-commit` (new; enable per clone with `git config core.hooksPath .githooks`, set on this clone). It blocks committing .env, .secrets/, data/, *.sqlite, key/pem files, the signer key and the session secret. It scans the staged lines with gitleaks when installed, otherwise with built-in patterns (xAI/OpenAI/Anthropic/AWS/GitHub/Slack keys, PEM private keys, JWTs, Postgres URLs with a password, KEY=… assignments). Tested in a throwaway repo: a fake xAI key and a data/ file were blocked, and a clean file passed.
