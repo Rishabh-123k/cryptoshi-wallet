@@ -3,6 +3,19 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 05:55 — claude — feat(web): odds in the trading flow ("Know the odds before you buy")
+- `idt/app/web/src/odds.ts` (new): pure helpers. `probAbove` (linear on the fitted survival curve, a bound past the grid), `moveOdds` and `chooseMovePct` (the ±X% step nearest half the 10–90 width), `breakEven` (carries the quote's price premium over to the engine's spot as a ratio, so sibling listings and index-scaled ETFs still compare), `pickNextLadder` (first ladder ≥2 h out), `oddsTake`, `oddsChip`, `resolveWhen`, `rangePrice`, `sourceLabel`, `sparkBars`, `boundFromClamped`. `odds.test.ts`: 21 tests.
+- `components/Odds.tsx` (new): `useOdds` (BTC/ETH: `/ladders` then `/distribution`; stocks: `/stocks/ladder?horizon=next` by underlying; 5 min staleTime, no retry, query keys shared with useLadders/useDistributions/useStockLadder). `OddsBlock` (ticket), `OddsCard` + `OddsSparkline` (asset Overview), `OddsChip` (list rows, fetches only once the row is on screen via IntersectionObserver). Market odds are info blue, vol-model odds violet and labelled "Vol model".
+- `components/QuickTrade.tsx`, `pages/Trade.tsx`: the Odds block sits between the quote details and Confirm, for crypto (BTC/ETH-backed tokens) and stocks. It never gates Confirm; when the engine can't price the asset it shows one faint "No odds for X right now." Once a quote exists it adds the chance of clearing the break-even after fees (sell: the chance it finishes below the sell price). The old one-line OddsStrip in the drawer is replaced.
+- `pages/AssetDetail.tsx`: OddsCard replaces the OddsStrip (stocks) and the "See what prediction markets imply" link (crypto). `pages/Browse.tsx`: odds chip under the ticker on stock, crypto and watchlist rows. `pages/Markets.tsx`: `/predictions?asset=ETH` opens ETH.
+- `hooks.ts` (`b599453`): the live-price polling fallback threw "Illegal invocation" in Chrome (window.setInterval called as `timers.setInterval`), so prices stopped updating whenever the SSE stream failed. Fixed by calling the timer functions unbound.
+- `idt/docs/design-spec.md`: list rows may carry one odds chip; the Odds components are in the component table.
+- Commits: `b599453`, `10e8df4`.
+- Verified: npm test 440 passed (1 skipped), typecheck clean. Engine shapes checked with curl. Playwright with every non-engine `/api` call mocked locally (writes refused, no login, nothing reaches the Node server) and `/api/idt/*` passed to the real engine: /markets (stocks and crypto), /asset/AAPLX, /asset/CBBTC and /trade for CBBTC and AAPLX render the odds, with no page errors. HOOD (no TM price, engine 404) shows no chip.
+- Not verified: the QuickTrade drawer on screen (opening it means clicking Buy), and the break-even line with a real quote (it needs an order prepare; it's covered by unit tests only). Not checked on a phone viewport.
+- State: done.
+- Next: `components/OddsStrip.tsx` is now unused and can be deleted (left in place pending the owner's OK). An optional Home "Market pulse" card was skipped, because wallet holdings carry no underlying for stock tokens. product-direction.md M4 still says "never in list rows"; the owner now wants the chip there.
+
 ## 2026-11-29 05:52 — claude — fix(web): live-update retry "Illegal invocation"; DetailRow gap
 - `web/src/accountEvents.ts`: the default timers called the global setTimeout as a method of a plain object. Browsers throw "Illegal invocation", so after a connection error the reconnect was never scheduled. They're arrow wrappers now. The theme agent found this.
 - `web/src/components/ui.tsx`: `DetailRow` has `gap-4`, so the label and value no longer run together at 390px (seen on the Trade guard card).
