@@ -14,14 +14,15 @@ fi
 
 # 2. Secrets that must survive restarts. Without them the server would generate throwaway ones on the
 #    ephemeral disk: new wallets signed by a key that disappears on the next deploy, or a customer store that does.
+#    FORBIDDEN_SIGNER_PUBKEYS (fly.toml [env]) names the local live wallet's signer, so a copied key can't boot here.
 missing=()
-for name in DATABASE_URL SESSION_SECRET WALLET_SIGNER_KEY; do
+for name in DATABASE_URL SESSION_SECRET WALLET_SIGNER_KEY FORBIDDEN_SIGNER_PUBKEYS; do
   [[ -n "${!name:-}" ]] || missing+=("$name")
 done
 if [[ -z "${TM_API_KEY_JSON:-}" && ! -e "${TM_API_KEY_PATH:-/nonexistent}" ]]; then
   missing+=("TM_API_KEY_JSON")
 fi
-(( ${#missing[@]} == 0 )) || fail "missing Fly secrets: ${missing[*]} (see DEPLOY.md)"
+(( ${#missing[@]} == 0 )) || fail "missing Fly secrets or fly.toml [env]: ${missing[*]} (see DEPLOY.md)"
 
 # 3. The engine's True Markets SDK only takes a key file path, so give it a private temp copy of the key.
 if [[ -z "${TM_KEY_FILE:-}" ]]; then

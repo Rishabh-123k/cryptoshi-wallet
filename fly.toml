@@ -18,6 +18,10 @@ kill_timeout = "10s"
   MAX_ORDER_USD = "10"
   MAX_TOTAL_USD = "50"
   IDT_STORE = "auto"
+  # REQUIRED. The public key of your LOCAL live wallet signer: run `cd idt/app && npm run signer:pubkey` on your
+  # machine and paste its one line of output here (a public key, not a secret). The server refuses to boot if
+  # WALLET_SIGNER_KEY matches it, and deploy/start.sh refuses to boot while this is empty. Comma-separate several.
+  FORBIDDEN_SIGNER_PUBKEYS = ""
 
 [http_service]
   internal_port = 4747          # = API_PORT

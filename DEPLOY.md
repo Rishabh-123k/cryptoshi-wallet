@@ -16,13 +16,26 @@ Both are started by [`deploy/start.sh`](deploy/start.sh). If either one exits, t
 >
 > Never run `fly secrets set DRY_RUN=false`. Never copy your local `.env` into Fly.
 >
-> The deployment shares the Supabase database and the wallet signer key with your local app. So the reviewer account also exists in your local, live app. Don't sign in to it locally.
+> **The demo is isolated from your real wallet and accounts.** It has its own Supabase project, its own fresh wallet signer key and its own session secret. It never holds your local `data/` files, your real accounts or your live signer key:
+> - `fly.toml` lists your local signer's **public** key in `FORBIDDEN_SIGNER_PUBKEYS`, so the server refuses to boot if the live key is ever copied in, and `start.sh` refuses to boot while that list is empty;
+> - `npm run db:import` refuses to run unless `CRYPTOSHI_IMPORT_CONFIRM=copy-real-accounts` is set. Never set it for the demo;
+> - `npm run demo:seed` against a database refuses to run without an explicit `WALLET_SIGNER_KEY`, so it can't bind demo wallets to your local key.
 
 ## 0. What you need
 
-- A Supabase project with its connection string (see [`supabase/README.md`](supabase/README.md), steps 1 and 2). Use the **transaction pooler** URL on port 6543.
+- A **new Supabase project just for the demo** with its connection string (see [`supabase/README.md`](supabase/README.md), steps 1 and 2). Not the database your local app uses. Use the **transaction pooler** URL on port 6543.
 - The True Markets org API key JSON (the file `TM_KEY_FILE` points to in `idt/.env`).
-- `idt/app/data/wallet-signer-key` and `idt/app/data/session-secret` from your machine.
+- Nothing from `idt/app/data/`. The demo gets a fresh signer key and session secret in step 2.
+
+### Before anything else: forbid your live signer key on the demo
+
+On your machine, print the **public** key of your local signer and paste it into `fly.toml`:
+
+```sh
+cd idt/app && npm run signer:pubkey     # one line: 02… or 03…, 66 hex characters. Never the private key.
+```
+
+Put that line in `fly.toml` under `[env]` as `FORBIDDEN_SIGNER_PUBKEYS = "02…"`. A public key isn't secret, so it can be committed. If this ever matches `WALLET_SIGNER_KEY`, the server refuses to start. `deploy/start.sh` also refuses to start while the value is empty.
 
 ## 1. Install flyctl and create the app
 
@@ -44,11 +57,18 @@ Run these from the repo root. `"$(cat …)"` reads each value from the file with
 # Supabase transaction pooler URL. URL-encode special characters in the password.
 fly secrets set --stage DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-us-east-1.pooler.supabase.com:6543/postgres'
 
-# MUST be the key your existing customers' wallets were created with. A different key locks those wallets.
-fly secrets set --stage WALLET_SIGNER_KEY="$(cat idt/app/data/wallet-signer-key)"
+# A FRESH signer key and session secret, only for the demo. Never your local idt/app/data/ files.
+# The key is a P-256 private scalar as 64 hex characters, the format the server generates itself (tm/keys.ts).
+# They're written to a private folder outside the repo, without being printed. Back the folder up to your
+# password manager: the demo wallets are bound to this key, and losing it locks them.
+mkdir -p ~/.cryptoshi-demo && chmod 700 ~/.cryptoshi-demo
+( umask 077; node -e 'const e=require("node:crypto").createECDH("prime256v1");e.generateKeys();process.stdout.write(e.getPrivateKey("hex").padStart(64,"0"))' > ~/.cryptoshi-demo/wallet-signer-key )
+( umask 077; openssl rand -hex 32 > ~/.cryptoshi-demo/session-secret )
+fly secrets set --stage WALLET_SIGNER_KEY="$(cat ~/.cryptoshi-demo/wallet-signer-key)"
+fly secrets set --stage SESSION_SECRET="$(cat ~/.cryptoshi-demo/session-secret)"
 
-# The same value keeps everyone signed in across hosts. A new one (openssl rand -hex 32) signs everyone out.
-fly secrets set --stage SESSION_SECRET="$(cat idt/app/data/session-secret)"
+# Optional check that the demo key isn't your live one: the two lines must differ.
+(cd idt/app && npm run -s signer:pubkey && WALLET_SIGNER_KEY="$(cat ~/.cryptoshi-demo/wallet-signer-key)" npm run -s signer:pubkey)
 
 # The org API key file's whole JSON content. The Node server reads it directly; start.sh hands the engine a private temp copy.
 fly secrets set --stage TM_API_KEY_JSON="$(cat /path/to/truemarkets-org-api-key-XXXX.json)"
@@ -72,22 +92,23 @@ The password is shown **publicly** on the sign-in page and in the README. Never 
 
 Polymarket and Kalshi market data are public, so they need no keys.
 
-**Not secrets.** These are already in `fly.toml` `[env]`: `DRY_RUN=true`, `API_PORT=4747`, `IDT_ENGINE_URL=http://127.0.0.1:8787`, `APP_URL=https://cryptoshi.fly.dev` (password reset links point here), `MAX_ORDER_USD=10`, `MAX_TOTAL_USD=50` and `IDT_STORE=auto`. `TM_TOKENS` keeps its default.
+**Not secrets.** These are already in `fly.toml` `[env]`: `FORBIDDEN_SIGNER_PUBKEYS` (you filled it in above), `DRY_RUN=true`, `API_PORT=4747`, `IDT_ENGINE_URL=http://127.0.0.1:8787`, `APP_URL=https://cryptoshi.fly.dev` (password reset links point here), `MAX_ORDER_USD=10`, `MAX_TOTAL_USD=50` and `IDT_STORE=auto`. `TM_TOKENS` keeps its default.
 
 `--stage` stores the secrets without restarting anything. The first deploy picks them all up.
 
-## 3. Migrate Supabase (and optionally copy the local customers)
+## 3. Migrate the demo's Supabase project
 
-Run these from your machine. They don't need Docker or psql:
+Run this from your machine, with the **demo** project's URL. It doesn't need Docker or psql:
 
 ```sh
 cd idt/app
 DATABASE_URL='postgresql://…6543/postgres' npm run db:migrate    # idempotent; prints only file names
-DATABASE_URL='postgresql://…6543/postgres' npm run db:import     # optional: copies data/customers.json; prints counts only
 cd ../..
 ```
 
-Or paste `supabase/migrations/0001_init.sql` into the Supabase SQL editor. The import is optional: it copies your local accounts, which are real customers, so they could sign in to the public demo. There, DRY_RUN keeps them simulated. Skip it if you want the demo to hold only the reviewer.
+Or paste `supabase/migrations/0001_init.sql` into the Supabase SQL editor.
+
+**Never run `npm run db:import` for the demo.** It copies your local accounts, which are real customers with live wallets, and it refuses to run without `CRYPTOSHI_IMPORT_CONFIRM=copy-real-accounts`. The demo holds only the reviewer account and whoever signs up there.
 
 ## 4. Deploy
 
@@ -110,11 +131,13 @@ fly ssh console -C "sh -c 'cd /app/idt/app && npm run demo:seed'"
 
 - Re-running it resets the password to `DEMO_PASSWORD` and signs out every open demo session. Use this if a reviewer changes the password.
 - If it says `not ready`, run it again. Provisioning is idempotent.
-- If the ssh session doesn't see the secrets (`set DEMO_EMAIL and DEMO_PASSWORD`), run it from your machine against the same database instead:
+- If the ssh session doesn't see the secrets (`set DEMO_EMAIL and DEMO_PASSWORD`), run it from your machine against the **demo** database, passing the demo's own signer key and forbidding your live one:
   ```sh
-  cd idt/app && DRY_RUN=true DATABASE_URL='…' DEMO_EMAIL='…' DEMO_PASSWORD='…' npm run demo:seed
+  cd idt/app && DRY_RUN=true DATABASE_URL='…demo project…' DEMO_EMAIL='…' DEMO_PASSWORD='…' \
+    WALLET_SIGNER_KEY="$(cat ~/.cryptoshi-demo/wallet-signer-key)" FORBIDDEN_SIGNER_PUBKEYS="$(npm run -s signer:pubkey)" \
+    npm run demo:seed
   ```
-  This uses your local `data/wallet-signer-key`, which is the same key as `WALLET_SIGNER_KEY`. `DRY_RUN=true` on the command line overrides your live `.env`; the seed refuses to run without it.
+  Values on the command line override your live `.env`. The seed refuses to run without `DRY_RUN=true`, and refuses a database without an explicit `WALLET_SIGNER_KEY`, so it never binds demo wallets to your local `data/wallet-signer-key`.
 
 ### Decision for you: fund the demo wallet or not
 

@@ -7,6 +7,10 @@
  * its Solana and EVM wallets, exactly like a customer signing up in the browser. That is an outward-facing call,
  * so a person runs this, not a test. A reset bumps the session version, which signs out every open demo session.
  * Prints neither the email nor the password.
+ *
+ * Seeding a database (DATABASE_URL) needs WALLET_SIGNER_KEY set to the deployment's own demo key: without it the
+ * new reviewer's wallets would be bound to whatever data/wallet-signer-key this machine has, which on your laptop
+ * is the live wallet's signer.
  */
 import { resolve } from "node:path";
 import type { AppDeps } from "./app.ts";
@@ -46,6 +50,9 @@ async function main(): Promise<void> {
   const { env } = await import("./env.ts");
   if (!env.DEMO_EMAIL || !env.DEMO_PASSWORD) throw new Error("set DEMO_EMAIL and DEMO_PASSWORD (at least 8 characters)");
   if (!env.DRY_RUN) throw new Error("refusing to seed a public reviewer account while DRY_RUN is off");
+  if (env.DATABASE_URL && !process.env.WALLET_SIGNER_KEY?.trim()) {
+    throw new Error("set WALLET_SIGNER_KEY to the demo deployment's own signer key; refusing to bind demo wallets to data/wallet-signer-key");
+  }
   const gateway = await import("./tm/gateway.ts");
   const result = await seedDemo(
     { gateway, notifyPasswordReset: () => {} },

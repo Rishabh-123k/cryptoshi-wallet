@@ -35,12 +35,18 @@ Choose one:
 
 The engine also creates its own tables on first connect if they're missing, but run the migration anyway: it covers the customer tables and the RLS lock-down.
 
-## 4. Copy the existing customers (one-off)
+## 4. Copy the existing customers (private databases only, never the public demo)
+
+**The public demo uses its own Supabase project and never imports local accounts.** Your local `data/customers.json` holds real customers with live wallets. Skip this step for the demo (see [`DEPLOY.md`](../DEPLOY.md)).
+
+Only to move your own local app onto a private database of your own:
+
 ```sh
 cd idt/app
-DATABASE_URL='…' npm run db:import     # reads DATA_FILE, default data/customers.json
+CRYPTOSHI_IMPORT_CONFIRM=copy-real-accounts DATABASE_URL='…' npm run db:import     # reads DATA_FILE, default data/customers.json
 ```
 
+- Without `CRYPTOSHI_IMPORT_CONFIRM=copy-real-accounts` it refuses before connecting.
 - It prints counts only, never emails, hashes or the URL.
 - Customers already in the database (same id, email or external ref) are skipped, so a re-run is harmless.
 - Password hashes, session versions, wallets, watchlists, contacts and jars carry over unchanged. Everyone keeps their password and stays signed in, provided `SESSION_SECRET` is the same.
@@ -56,13 +62,10 @@ Set `DATABASE_URL` for **both** processes:
 
 `GET http://127.0.0.1:8787/internal/store` then reports `"store": "postgres"`.
 
-On Fly.io, also set the server secrets as env vars, so they survive redeploys without a volume:
+On Fly.io (the public demo), set the server secrets as env vars, so they survive redeploys without a volume. They are a **fresh** signer key and session secret made only for the demo, never the files in `idt/app/data/`. [`DEPLOY.md`](../DEPLOY.md) step 2 has the exact commands.
 
-```sh
-fly secrets set DATABASE_URL='…' SESSION_SECRET="$(cat idt/app/data/session-secret)" WALLET_SIGNER_KEY="$(cat idt/app/data/wallet-signer-key)"
-```
-
-- `WALLET_SIGNER_KEY` must be the key the existing customers' wallets were created with. If it's missing, a new key is generated and those wallets can no longer be signed for.
+- The demo's `DATABASE_URL` points at the demo's own Supabase project, not the one your local app uses.
+- `WALLET_SIGNER_KEY` is the demo's own key. Every wallet created on the demo is bound to it, so keep a backup. `FORBIDDEN_SIGNER_PUBKEYS` in `fly.toml` names your local key's public key, and the server refuses to boot with it.
 - The True Markets API key can be passed as `TM_API_KEY_JSON` (the key file's content). Without it, it's read from the file at `TM_API_KEY_PATH`.
 - Keep `DRY_RUN` on for the public demo. The full Fly.io walkthrough is in [`DEPLOY.md`](../DEPLOY.md).
 

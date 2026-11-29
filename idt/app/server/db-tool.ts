@@ -2,7 +2,9 @@
  * One-off database chores for the Postgres (Supabase) customer and engine store.
  *
  *   npm run db:migrate   applies supabase/migrations/*.sql in order (all idempotent)
- *   npm run db:import    copies DATA_FILE (data/customers.json) into Postgres; existing ids/emails are skipped
+ *   npm run db:import    copies DATA_FILE (data/customers.json) into Postgres; existing ids/emails are skipped.
+ *                        Refused unless CRYPTOSHI_IMPORT_CONFIRM=copy-real-accounts: those are real accounts, and
+ *                        the public demo uses its own Supabase project that never holds them.
  *
  * Both read DATABASE_URL. Neither prints the URL, emails, password hashes or any other record content: only counts.
  */
@@ -14,6 +16,18 @@ import { connectPostgres, type Db } from "./db.ts";
 import { env } from "./env.ts";
 
 const MIGRATIONS = resolve(import.meta.dirname, "../../../supabase/migrations");
+
+export const IMPORT_CONFIRM = "copy-real-accounts";
+
+// The local customer file holds real accounts (emails, password hashes, live wallets). Copying them into the
+// public demo's database would let them sign in there, so the import needs a deliberate opt-in.
+export function assertImportConfirmed(value: string | undefined): void {
+  if (value === IMPORT_CONFIRM) return;
+  throw new Error(
+    "db:import copies your real local accounts into DATABASE_URL. The public demo must use its own Supabase project " +
+      `and never imports them. To copy them into a private database anyway, set CRYPTOSHI_IMPORT_CONFIRM=${IMPORT_CONFIRM}.`,
+  );
+}
 
 export async function migrate(db: Db, dir = MIGRATIONS): Promise<string[]> {
   const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
@@ -38,6 +52,8 @@ export async function importFile(db: Db, dataFile: string) {
 }
 
 async function main(command: string | undefined): Promise<void> {
+  // Before connecting, so a refused import never touches the database.
+  if (command === "import") assertImportConfirmed(process.env.CRYPTOSHI_IMPORT_CONFIRM);
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is not set (see supabase/README.md)");
   const db = connectPostgres(env.DATABASE_URL, { max: 1 });
   try {

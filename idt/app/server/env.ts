@@ -38,6 +38,19 @@ const schema = z.object({
   // The reviewer account `npm run demo:seed` creates. The sign-in page shows it only while DRY_RUN is on.
   DEMO_EMAIL: z.email().optional(),
   DEMO_PASSWORD: z.string().min(8).optional(),
+  // Compressed P-256 public keys (66 hex chars, comma-separated) this server must never sign with: on the public
+  // demo, the local live wallet's signer (npm run signer:pubkey prints it). Public keys aren't secret. A matching
+  // WALLET_SIGNER_KEY makes the server refuse to start (tm/stamp.ts).
+  FORBIDDEN_SIGNER_PUBKEYS: z
+    .string()
+    .default("")
+    .transform((list) =>
+      list
+        .split(",")
+        .map((key) => key.trim().toLowerCase())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^0[23][0-9a-f]{64}$/, "each entry must be a compressed P-256 public key (npm run signer:pubkey)"))),
 });
 
 type Env = z.infer<typeof schema>;
