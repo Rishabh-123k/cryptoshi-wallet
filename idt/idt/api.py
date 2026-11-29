@@ -143,7 +143,10 @@ def get_evidence(response: Response, asset: str = "BTC") -> dict:
 @app.get("/internal/quote")
 def cefi_quote(asset: str, side: Literal["buy", "sell"], usd: float = Query(gt=0, le=10_000)) -> dict:
     """A CeFi compute_quote for dry-run simulation when the wallet can't fill a DeFi order."""
-    return engine.truemarkets_quote(_asset(asset), side, usd)
+    try:
+        return engine.truemarkets_quote(_asset(asset), side, usd)
+    except LookupError as e:
+        raise HTTPException(502, str(e)) from e
 
 
 @app.get("/internal/evidence/version")

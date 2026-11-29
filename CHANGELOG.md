@@ -3,6 +3,19 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 05:45 — claude — fix: prices and spot when True Markets' history and CeFi quote stop answering
+- Cause, checked against the live API on 2026-11-29:
+  - `/v1/defi/market/prices/history` (and the batch and candles endpoints) now answer 404 "no price data found" for BTC, ETH, SOL and most xStocks (AAPLX, NVDAX…). A few listings still answer (CBBTC, CBETH, AAPLC, SPYX).
+  - CeFi `compute_quote` answers "unsupported asset" for BTC and ETH (BTC is now `sell_only` on Paxos).
+  - `/v1/defi/market/prices` (the OHLC summary) still prices everything.
+  - Effect: Node's price book was empty for most tokens, `/api/idt/spot` crashed with a 500 (KeyError 'price'), and stock odds failed with a 503 whenever a listing like AAPLX was pinned.
+- `idt/app/server/prices.ts`: when a symbol's history has no points, price it from `/prices`: the latest candle's close, and the change against the 24h open. Refreshed at most every 30 s per symbol, 6 at a time. Tests inject the fetchers, so they never touch the network. `prices.test.ts`: +3 tests. Live check: BTC, ETH, SOL, AAPLX, NVDAX, TSLAX, SPYX and GOOGLX all price.
+- `idt/idt/engine.py`, `sources/truemarkets_client.py` (`spot_summary`): spot falls back to the market-data close, with bid/ask/spread null. `truemarkets_quote` raises a clear LookupError, which `api.py` `/internal/quote` turns into a 502.
+- `idt/idt/stocks.py`: a pinned listing without price history falls back to a sibling listing (AAPLX → AAPLC), cached for 10 min.
+- `web/src/idt.ts`, `pages/Markets.tsx`: Spot bid/ask/spread are nullable; the tile shows "latest True Markets price · no live quote".
+- `server/routes/idt.ts`: an engine 422 on a non-ask route no longer says "question must be 3 to 500 characters".
+- Not fixed: price charts on asset pages still come from candles/history, so they stay empty for listings TM has no history for. Engine backfill of ETH spot history has the same gap. State: done. npm test 412 passed (1 skipped), typecheck clean, pytest 110 passed (1 skipped).
+
 ## 2026-11-29 00:32 — security-agent — security hardening: demo isolation, auth and sessions, CSRF, headers, send caps
 - **Demo isolation** (`c57f44f`):
   - `idt/app/server/env.ts`, `tm/stamp.ts`: new `FORBIDDEN_SIGNER_PUBKEYS`. Any process that loads the signer refuses to start when its public key is listed.

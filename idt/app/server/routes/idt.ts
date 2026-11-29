@@ -15,7 +15,8 @@ async function forward(fetchEngine: typeof fetch, url: URL, init: RequestInit = 
     const body = (await res.json().catch(() => ({}))) as { detail?: unknown };
     const message = typeof body.detail === "string" ? body.detail : `engine returned ${res.status}`;
     if (res.status === 404) throw new ApiError(404, "not_found", message);
-    if (res.status === 422) throw new ApiError(400, "invalid_argument", "question must be 3 to 500 characters");
+    if (res.status === 422)
+      throw new ApiError(400, "invalid_argument", url.pathname.endsWith("/ask") ? "question must be 3 to 500 characters" : "invalid or missing query parameters");
     throw new ApiError(502, "unavailable", message);
   }
   return res.json();

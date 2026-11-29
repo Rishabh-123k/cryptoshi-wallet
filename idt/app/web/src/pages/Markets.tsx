@@ -65,13 +65,15 @@ function SpotTile({ d }: { d: DistributionView }) {
     <Card className="flex w-full shrink-0 flex-col gap-3 p-5 lg:w-[280px]">
       <Label>Spot · True Markets</Label>
       <span className="text-[32px] leading-none font-bold">{s ? price(s.mid, d.asset) : "unavailable"}</span>
-      {s && (
+      {s && s.bid !== null && s.ask !== null && s.spread_bps !== null ? (
         <span className="flex flex-col gap-0.5 font-mono text-xs text-muted">
           <span>
             bid {price(s.bid, d.asset)} · ask {price(s.ask, d.asset)}
           </span>
           <span>{s.spread_bps.toFixed(0)} bps between $10 buy and sell quotes</span>
         </span>
+      ) : (
+        s && <span className="font-mono text-xs text-muted">latest True Markets price · no live quote</span>
       )}
     </Card>
   );

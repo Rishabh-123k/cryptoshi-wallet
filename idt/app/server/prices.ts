@@ -1,6 +1,6 @@
 import { errorMessage } from "./tm/errors.ts";
-import { priceHistory, priceHistoryBatch } from "./tm/gateway.ts";
-import type { BatchPriceHistoryResponse, MarketDataSelector } from "./tm/types.ts";
+import { priceHistory, priceHistoryBatch, prices as priceSummary } from "./tm/gateway.ts";
+import type { BatchPriceHistoryResponse, MarketDataSelector, PriceResponse } from "./tm/types.ts";
 
 export interface PriceQuote {
   price: string | null;
@@ -33,6 +33,51 @@ function relativeChange(first: string, last: string): string | null {
   return ((Number(last) - from) / from).toFixed(4);
 }
 
+// True Markets' price-history service stopped returning points for most symbols (seen 2026-11-29: BTC, ETH, SOL
+// and the xStocks all answer 404 "no price data found"), while the OHLC summary endpoint (/prices) still prices
+// them. So a symbol whose history has no points is priced from the summary: the latest candle's close, and the
+// change against the 24h candle's open. The summary is one request per symbol, so each is refreshed at most
+// every SUMMARY_MIN_MS and a few at a time, to stay inside the market-data rate limit.
+type FetchSummary = (symbol: string) => Promise<PriceResponse>;
+const SUMMARY_MIN_MS = 30_000;
+const SUMMARY_CONCURRENCY = 6;
+const summaryAt = new Map<string, number>();
+let summaryFetcher: FetchSummary | null = priceSummary;
+
+export function quoteFromSummary(r: PriceResponse, now = new Date()): PriceQuote | null {
+  const by = new Map(r.candles.map((c) => [c.interval, c]));
+  const latest = by.get("30s") ?? by.get("1h") ?? by.get("4h") ?? by.get("24h");
+  if (!latest || !Number.isFinite(Number(latest.closePrice)) || Number(latest.closePrice) <= 0) return null;
+  const day = by.get("24h");
+  return { price: latest.closePrice, change_24h: day ? relativeChange(day.openPrice, latest.closePrice) : null, as_of: now.toISOString() };
+}
+
+async function refreshFromSummary(symbols: string[], fetchSummary: FetchSummary | null = summaryFetcher): Promise<string[]> {
+  if (!fetchSummary) return symbols;
+  const now = Date.now();
+  const due = symbols.filter((s) => {
+    const key = s.toUpperCase();
+    return !quotes.has(key) || now - (summaryAt.get(key) ?? 0) >= SUMMARY_MIN_MS;
+  });
+  const unpriced: string[] = [];
+  for (const batch of chunk(due, SUMMARY_CONCURRENCY)) {
+    await Promise.all(
+      batch.map(async (symbol) => {
+        const key = symbol.toUpperCase();
+        summaryAt.set(key, now);
+        try {
+          const q = quoteFromSummary(await fetchSummary(symbol));
+          if (!q) throw new Error("no price in the summary");
+          quotes.set(key, q);
+        } catch {
+          if (!quotes.has(key)) unpriced.push(symbol);
+        }
+      }),
+    );
+  }
+  return unpriced;
+}
+
 async function refresh(symbol: string, fetchHistory: typeof priceHistory): Promise<void> {
   const key = symbol.toUpperCase();
   try {
@@ -43,13 +88,24 @@ async function refresh(symbol: string, fetchHistory: typeof priceHistory): Promi
     quotes.set(key, { price: last.price, change_24h: relativeChange(first.price, last.price), as_of: last.t });
     failing.delete(key);
   } catch (err) {
+    if ((await refreshFromSummary([symbol])).length === 0) {
+      failing.delete(key);
+      return;
+    }
     if (failing.has(key)) return;
     failing.add(key);
     console.warn(`price poll for ${symbol} failed: ${errorMessage(err)}`);
   }
 }
 
-export function startPricePoller(symbols: string[], intervalMs = 15_000, fetchHistory = priceHistory): void {
+// A custom history fetcher (tests) gets no summary fallback unless one is passed, so tests never hit the network.
+export function startPricePoller(
+  symbols: string[],
+  intervalMs = 15_000,
+  fetchHistory = priceHistory,
+  fetchSummary: FetchSummary | null = fetchHistory === priceHistory ? priceSummary : null,
+): void {
+  summaryFetcher = fetchSummary;
   const poll = () => Promise.allSettled(symbols.map((s) => refresh(s, fetchHistory)));
   void poll();
   timer = setInterval(poll, intervalMs);
@@ -83,6 +139,7 @@ async function refreshBatch(keys: PriceKey[], fetchBatch: FetchBatch): Promise<v
     ...chunk(byId, BATCH_SIZE).map((c) => ({ assetIds: c.map((k) => k.economic_asset_id!) })),
     ...chunk(bySymbol, BATCH_SIZE).map((c) => ({ symbols: c.map((k) => k.symbol) })),
   ];
+  const noHistory = new Set(keys.map((k) => k.symbol.toUpperCase()));
   for (const request of requests) {
     try {
       const { results } = await fetchBatch(request, "24h", "1h");
@@ -92,11 +149,13 @@ async function refreshBatch(keys: PriceKey[], fetchBatch: FetchBatch): Promise<v
         const last = r.points?.at(-1);
         if (r.error || !first || !last) continue;
         quotes.set(key, { price: last.price, change_24h: relativeChange(first.price, last.price), as_of: last.t });
+        noHistory.delete(key);
       }
     } catch (err) {
       console.warn(`batch price poll failed: ${errorMessage(err)}`);
     }
   }
+  if (noHistory.size) await refreshFromSummary(keys.filter((k) => noHistory.has(k.symbol.toUpperCase())).map((k) => k.symbol));
 }
 
 // Pinned keys may come from the database (the customer store), hence async.
@@ -114,9 +173,15 @@ async function wantedKeys(now = Date.now()): Promise<PriceKey[]> {
 }
 
 export function startDemandPoller(
-  options: { intervalMs?: number; fetchBatch?: FetchBatch; pinned?: () => PriceKey[] | Promise<PriceKey[]> } = {},
+  options: {
+    intervalMs?: number;
+    fetchBatch?: FetchBatch;
+    fetchSummary?: FetchSummary | null;
+    pinned?: () => PriceKey[] | Promise<PriceKey[]>;
+  } = {},
 ): void {
   batchFetcher = options.fetchBatch ?? priceHistoryBatch;
+  summaryFetcher = options.fetchSummary !== undefined ? options.fetchSummary : options.fetchBatch ? null : priceSummary;
   pinnedKeys = options.pinned ?? (() => []);
   demandTimer = setInterval(() => void wantedKeys().then((keys) => refreshBatch(keys, batchFetcher)), options.intervalMs ?? 20_000);
   demandTimer.unref?.();
@@ -131,12 +196,15 @@ export function stopPricePoller(): void {
   failing.clear();
   demand.clear();
   attempted.clear();
+  summaryAt.clear();
   batchFetcher = priceHistoryBatch;
+  summaryFetcher = priceSummary;
 }
 
 // For tests: route on-demand reads through a fake without starting the interval.
-export function setBatchFetcher(fetchBatch: FetchBatch): void {
+export function setBatchFetcher(fetchBatch: FetchBatch, fetchSummary: FetchSummary | null = null): void {
   batchFetcher = fetchBatch;
+  summaryFetcher = fetchSummary;
 }
 
 export const prices: PriceBook = {

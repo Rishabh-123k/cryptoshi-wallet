@@ -57,11 +57,18 @@ def _truemarkets():
 
 
 def spot(asset: str) -> dict:
-    """Mid of a $10 BUY and SELL quote on True Markets; the gap is reported, not hidden."""
+    """Mid of a $10 BUY and SELL quote on True Markets; the gap is reported, not hidden. When the CeFi quote can't
+    price the asset (it answers "unsupported asset" for BTC and ETH since 2026-11-29), the spot is the latest close
+    from True Markets' public market data instead, with no bid/ask."""
     def get():
         tm = _truemarkets()
         buy = tm.quote(asset, "buy", 10)
         sell = tm.quote(asset, "sell", 10)
+        if "price" not in buy or "price" not in sell:
+            from idt.sources.truemarkets_client import spot_summary
+            mid, taken = spot_summary(asset)
+            return {"asset": asset, "mid": mid, "bid": None, "ask": None, "spread_bps": None,
+                    "taken_at": taken.isoformat(), "source": "True Markets market data (/prices, latest close)"}
         ask, bid = float(buy["price"]), float(sell["price"])
         mid = (ask + bid) / 2
         return {"asset": asset, "mid": mid, "bid": bid, "ask": ask,
@@ -74,6 +81,8 @@ def spot(asset: str) -> dict:
 
 def truemarkets_quote(asset: str, side: str, usd: float) -> dict:
     q = _truemarkets().quote(asset, side, usd)
+    if "price" not in q:
+        raise LookupError(f"True Markets can't quote {asset}: {q.get('message', 'no price')}")
     return {"asset": asset, "side": side, "usd": usd, "price": float(q["price"]), "qty": q.get("qty"),
             "notional": q.get("notional"), "fee": q.get("fee"), "source": "True Markets compute_quote (CeFi)"}
 

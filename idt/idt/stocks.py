@@ -31,6 +31,7 @@ _spot_cache = TTLCache(15)
 _history_cache = TTLCache(60 * 60)
 _ladder_cache = TTLCache(60)
 _symbol_cache = TTLCache(6 * 60 * 60)
+_pinned_cache = TTLCache(10 * 60)
 
 
 def check_ticker(underlying: str) -> str:
@@ -54,7 +55,19 @@ def price_history(symbol: str, window: str, resolution: str) -> list[tuple[datet
 def resolve_symbol(underlying: str, symbol: str | None = None) -> str:
     """The TM listing symbol priced for this underlying: the caller's, or the first candidate TM can price."""
     if symbol:
-        return symbol.upper()
+        # A pinned listing is used only while True Markets has price history for it. Its history service stopped
+        # answering for many listings (2026-11-29: AAPLX 404s while AAPLC prices), so fall back to a sibling
+        # listing of the same underlying rather than failing the whole page.
+        pinned = symbol.upper()
+
+        def check():
+            try:
+                return pinned if price_history(pinned, "1h", "5m") else None
+            except httpx.HTTPError:
+                return None
+        if _pinned_cache.get(pinned, check):
+            return pinned
+        log.info("no TM price history for %s; pricing %s from another listing", pinned, underlying)
 
     def find():
         for pattern in SYMBOL_CANDIDATES:

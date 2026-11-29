@@ -39,6 +39,19 @@ def spot_history(asset: str, window: str = "24h", resolution: str = "5m") -> lis
     return [(datetime.fromisoformat(p["t"].replace("Z", "+00:00")), float(p["price"])) for p in r.json()["points"]]
 
 
+def spot_summary(symbol: str) -> tuple[float, datetime]:
+    """Latest close from True Markets' public OHLC summary (/prices). It still prices BTC and ETH when the history
+    service and the CeFi quote don't (2026-11-29: history 404s for BTC/ETH, compute_quote says "unsupported asset")."""
+    import httpx
+    r = httpx.get("https://api.truemarkets.co/v1/defi/market/prices", params={"symbol": symbol}, timeout=15)
+    r.raise_for_status()
+    by = {c["interval"]: c for c in r.json().get("candles") or []}
+    latest = by.get("30s") or by.get("1h") or by.get("4h") or by.get("24h")
+    if not latest or float(latest["closePrice"]) <= 0:
+        raise LookupError(f"no True Markets price for {symbol}")
+    return float(latest["closePrice"]), datetime.now(timezone.utc)
+
+
 def to_dict(obj: Any) -> Any:
     return obj.to_dict() if hasattr(obj, "to_dict") else obj
 

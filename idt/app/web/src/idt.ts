@@ -36,9 +36,10 @@ export interface QuantileValue {
 export interface Spot {
   asset: string;
   mid: number;
-  bid: number;
-  ask: number;
-  spread_bps: number;
+  // null when True Markets' quote can't price the asset and the spot is a market-data close instead.
+  bid: number | null;
+  ask: number | null;
+  spread_bps: number | null;
   taken_at: string;
   source: string;
 }
