@@ -82,10 +82,11 @@ export function oddsPct(p: number, bound: Bound = "exact"): string {
   return `${prefix}${Math.round(p * 100)}%`;
 }
 
-/** The list-row chip: the likelier direction and its chance, e.g. "↑ 54%" or "↓ 69%". */
+/** The list-row chip: the likelier direction and its chance, e.g. "54% odds ↑" or "69% odds ↓". The word "odds"
+ * keeps it from reading as a price change next to the 24h column. */
 export function oddsChip(pAbove: number): { arrow: "↑" | "↓"; label: string; up: boolean } {
   const up = pAbove >= 0.5;
-  return { arrow: up ? "↑" : "↓", label: `${up ? "↑" : "↓"} ${oddsPct(up ? pAbove : 1 - pAbove)}`, up };
+  return { arrow: up ? "↑" : "↓", label: `${oddsPct(up ? pAbove : 1 - pAbove)} odds ${up ? "↑" : "↓"}`, up };
 }
 
 const ET = "America/New_York";

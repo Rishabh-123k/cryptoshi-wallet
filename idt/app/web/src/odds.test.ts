@@ -72,8 +72,8 @@ describe("oddsPct and oddsChip", () => {
     expect(oddsPct(0.9, "atLeast")).toBe("≥90%");
   });
   it("shows the likelier direction", () => {
-    expect(oddsChip(0.54)).toEqual({ arrow: "↑", label: "↑ 54%", up: true });
-    expect(oddsChip(0.31)).toEqual({ arrow: "↓", label: "↓ 69%", up: false });
+    expect(oddsChip(0.54)).toEqual({ arrow: "↑", label: "54% odds ↑", up: true });
+    expect(oddsChip(0.31)).toEqual({ arrow: "↓", label: "69% odds ↓", up: false });
     expect(oddsChip(0.5).up).toBe(true);
   });
 });

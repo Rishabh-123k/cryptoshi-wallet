@@ -140,7 +140,7 @@ function SourceBadge({ odds }: { odds: Odds }) {
   );
 }
 
-/** List-row chip, "↑ 54%": the likelier direction at the next resolution. Fetches only once the row is on screen. */
+/** List-row chip, "54% odds ↑": the likelier direction at the next resolution. Fetches only once the row is on screen. */
 export function OddsChip({ oddsKey }: { oddsKey: OddsKey | null }) {
   const ref = useRef<HTMLSpanElement>(null);
   const seen = useSeen(ref);
@@ -152,9 +152,10 @@ export function OddsChip({ oddsKey }: { oddsKey: OddsKey | null }) {
       {odds && chip && (
         <span
           title={`${oddsTake({ underlying: odds.underlying, source: odds.source, pAbove: p!.prob, bound: p!.bound, level: odds.spot ?? 0, resolutionAt: odds.resolutionAt })} Source: ${sourceLabel(odds.source, odds.venue)}.`}
-          className={`inline-flex items-center gap-1 font-mono text-[11px] tabular-nums ${chip.up ? "text-up" : "text-down"}`}
+          className="inline-flex items-center gap-1 font-mono text-[11px] text-muted tabular-nums"
         >
-          {chip.label}
+          {chip.label.slice(0, -1)}
+          <span aria-hidden className={chip.up ? "text-up" : "text-down"}>{chip.arrow}</span>
           <span aria-hidden className={`size-1.5 ${odds.source === "market" ? "bg-info" : "bg-model"}`} />
           <span className="sr-only">{odds.source === "market" ? "market odds" : "model odds"}</span>
         </span>

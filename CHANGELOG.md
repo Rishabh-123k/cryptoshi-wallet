@@ -3,6 +3,11 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 05:56 — claude — fix(web): Markets odds chip can't be misread as a price change
+- `web/src/odds.ts`, `components/Odds.tsx`, `odds.test.ts`: the chip read "↓ 57%" right next to the 24h column, so it looked like a 57% drop. It now reads "57% odds ↓": muted text with only the arrow coloured.
+- `idt/docs/product-direction.md` M4: records the user's decision to show odds in list rows.
+- State: done; odds tests 21 passed; tsc web clean.
+
 ## 2026-11-29 05:55 — claude — feat(web): odds in the trading flow ("Know the odds before you buy")
 - `idt/app/web/src/odds.ts` (new): pure helpers. `probAbove` (linear on the fitted survival curve, a bound past the grid), `moveOdds` and `chooseMovePct` (the ±X% step nearest half the 10–90 width), `breakEven` (carries the quote's price premium over to the engine's spot as a ratio, so sibling listings and index-scaled ETFs still compare), `pickNextLadder` (first ladder ≥2 h out), `oddsTake`, `oddsChip`, `resolveWhen`, `rangePrice`, `sourceLabel`, `sparkBars`, `boundFromClamped`. `odds.test.ts`: 21 tests.
 - `components/Odds.tsx` (new): `useOdds` (BTC/ETH: `/ladders` then `/distribution`; stocks: `/stocks/ladder?horizon=next` by underlying; 5 min staleTime, no retry, query keys shared with useLadders/useDistributions/useStockLadder). `OddsBlock` (ticket), `OddsCard` + `OddsSparkline` (asset Overview), `OddsChip` (list rows, fetches only once the row is on screen via IntersectionObserver). Market odds are info blue, vol-model odds violet and labelled "Vol model".
