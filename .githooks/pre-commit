@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Pre-commit secret scan. Enabled per clone with:  git config core.hooksPath .githooks
+# Uses gitleaks (brew install gitleaks) when installed; otherwise a built-in pattern scan of the staged diff.
+# Bypass only for a confirmed false positive:  git commit --no-verify
+set -uo pipefail
+
+red() { printf '\033[31m%s\033[0m\n' "$*" >&2; }
+blocked=0
+
+# 1. Files that must never be committed, whatever they contain.
+while IFS= read -r f; do
+  case "$f" in
+    *.env.example|*/.secrets/.gitkeep|.secrets/.gitkeep) ;;
+    .env|*/.env|.env.*|*/.env.*|*/.secrets/*|.secrets/*|data/*|*/data/*|*.sqlite|*.sqlite3|*.pem|*.p12|*.key|*org-api-key*.json|*wallet-signer-key*|*session-secret*)
+      red "blocked: $f must never be committed"; blocked=1 ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACMR)
+
+# 2. Secret patterns in the added lines.
+if command -v gitleaks >/dev/null 2>&1; then
+  if gitleaks git --help >/dev/null 2>&1; then
+    gitleaks git --staged --redact --no-banner -c .gitleaks.toml || blocked=1
+  else
+    gitleaks protect --staged --redact --no-banner -c .gitleaks.toml || blocked=1
+  fi
+else
+  patterns='(xai-[A-Za-z0-9]{40,}|sk-(ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|xox[abpr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----|"private_key"[[:space:]]*:[[:space:]]*\{?[[:space:]]*"?[A-Za-z_"]*[[:space:]]*:?[[:space:]]*"[A-Za-z0-9+/=_-]{32,}"|postgres(ql)?://[^:/[:space:]]+:[^@<[:space:]]{6,}@|eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}|(API_KEY|SECRET|PASSWORD|TOKEN|SIGNER_KEY)[A-Z_]*=[^[:space:]<$"'"'"'{}]{12,})'
+  hits=$(git diff --cached -U0 --diff-filter=ACMR | grep -E '^\+[^+]' | grep -nE "$patterns" | grep -vE 'gitleaks:allow|SECRETSCALAR|example|placeholder' || true)
+  if [[ -n "$hits" ]]; then
+    red "blocked: possible secret in staged changes (values hidden):"
+    printf '%s\n' "$hits" | sed -E 's/([=:"]).{0,4}[A-Za-z0-9+/_-]{8,}/\1••••/g' | cut -c1-140 >&2
+    blocked=1
+  fi
+  echo "secret scan: built-in patterns (install gitleaks for full coverage: brew install gitleaks)" >&2
+fi
+
+if (( blocked )); then
+  red "commit aborted. Remove the secret (put it in .env / a Fly secret) and re-stage. Mark a reviewed false positive with a 'gitleaks:allow' comment."
+  exit 1
+fi

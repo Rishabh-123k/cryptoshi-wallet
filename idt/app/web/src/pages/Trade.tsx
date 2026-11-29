@@ -729,6 +729,8 @@ export function Trade() {
               </div>
             </Card>
           </div>
+          {/* Phones: the ticket comes first so Buy/Sell is on screen without scrolling past the token list. */}
+          <div className="order-first lg:order-none">
           <Ticket
             key={`${token.asset_id}:${side}`}
             token={token}
@@ -741,6 +743,7 @@ export function Trade() {
             dryRun={guard.data?.dry_run ?? true}
             canAttach={evidenceAsset !== undefined}
           />
+          </div>
           {evidenceAsset ? (
             <EvidencePanel asset={evidenceAsset} evidence={ev} selection={effective} onChange={setSelection} loading={evidence.isPending} failed={evidence.isError} />
           ) : (

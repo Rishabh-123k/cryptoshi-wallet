@@ -1,0 +1,8 @@
+# gitleaks config: default rules plus allowlists for test fixtures.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test fixtures and examples"
+paths = ['''(^|/)\.env\.example$''', '''\.test\.ts$''', '''(^|/)tests?/''']
+regexes = ['''SECRETSCALAR''']

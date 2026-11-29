@@ -3,6 +3,13 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 05:25 — claude — chore(security): pre-commit secret scan + CI gitleaks; trade ticket first on phones
+- Incident: commit `5302a97` (2026-10-24) put a real xAI API key in `idt/.env.example`, and it was pushed to the PUBLIC GitHub repo. The key was removed from the file later but is still in the history. The owner must revoke it at console.x.ai. A history rewrite is pending the owner's decision. No wallet key, DB URL or TM key was ever committed (history scanned).
+- `.githooks/pre-commit` (new; enable per clone with `git config core.hooksPath .githooks`, set on this clone). It blocks committing .env, .secrets/, data/, *.sqlite, key/pem files, the signer key and the session secret. It scans the staged lines with gitleaks when installed, otherwise with built-in patterns (xAI/OpenAI/Anthropic/AWS/GitHub/Slack keys, PEM private keys, JWTs, Postgres URLs with a password, KEY=… assignments). Tested in a throwaway repo: a fake xAI key and a data/ file were blocked, and a clean file passed.
+- `.gitleaks.toml`, `.github/workflows/secret-scan.yml` (new): gitleaks in CI on each push/PR, scanning only the new commits, so the known old leak doesn't fail every build.
+- `idt/app/web/src/pages/Trade.tsx`: on phones the order ticket comes before the token list (`order-first`, reset at lg). Desktop is unchanged.
+- State: done. tsc web clean; web tests 94 passed.
+
 ## 2026-11-27 15:25 — frontend-agent — fix(web): Buy defaults to a listing you can fund; accurate 24/7 pill; storage wording; favicon 404
 - `idt/app/web/src/format.ts`: new pure helpers. `freeCashByChain` gives free dollar stables (USDC, plus PYUSD, which converts on the same chain) per chain, capped by the cash not in jars. `chooseBuyListing` prefers the best-priced orderable listing on a chain with free cash, falls back to the best overall, and reports `funded` and `cashChains`. `buyChoiceNote` writes the "Buys X on Y…" line.
 - `components/JarDip.tsx`: `useFreeCashByChain()` hook. `pages/AssetDetail.tsx`: the position card's Buy uses the chooser. NVDA now opens NVDAX on Solana (where the cash is) instead of NVDAC on Base. The note says why ("…NVDAC on Base is 413 bps cheaper, but your cash isn't there") and turns amber with a Move cash link when cash would have to move. The listings footnote explains the rule.
