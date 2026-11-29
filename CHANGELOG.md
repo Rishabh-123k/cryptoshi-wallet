@@ -3,6 +3,13 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 06:02 — claude — chore: scrub leaked secrets from git history; remove the unused OddsStrip
+- History rewrite (the user authorized it): `git filter-repo --replace-text` replaced the xAI key, the Snowflake password, the Snowflake account and the Snowflake user in every commit with REDACTED. I verified that none of the values remain in `git log --all -p`. Force-pushed `main` and `semantics_and_predictions`, and pushed `feat/trading-wallet` for the first time. The repo has moved to github.com/Rishabh-123k/Cryptoshi, and the remote URL is updated.
+- Every commit hash changed from 5302a97 onwards. Teammates must re-clone. GitHub still serves the old commit by its SHA until GitHub Support purges cached views; the keys must be revoked regardless.
+- Backup from before the rewrite: `~/cryptoshi-pre-scrub-2026-11-29.bundle`. It still contains the secrets, so delete it once the new history is confirmed.
+- Lesson: `--sensitive-data-removal` mirror-fetches and dropped the local-only `feat/trading-wallet` ref. I restored it from the bundle and rewrote it with a plain `--replace-text` run.
+- `web/src/components/OddsStrip.tsx`: deleted; it was unused after the Odds components replaced it.
+
 ## 2026-11-29 05:56 — claude — fix(web): Markets odds chip can't be misread as a price change
 - `web/src/odds.ts`, `components/Odds.tsx`, `odds.test.ts`: the chip read "↓ 57%" right next to the 24h column, so it looked like a 57% drop. It now reads "57% odds ↓": muted text with only the arrow coloured.
 - `idt/docs/product-direction.md` M4: records the user's decision to show odds in list rows.
