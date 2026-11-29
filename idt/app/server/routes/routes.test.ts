@@ -2051,3 +2051,64 @@ describe("security hardening", () => {
     });
   });
 });
+
+describe("send guard", () => {
+  let cookie: string;
+
+  async function withGuard(guard: Partial<typeof OPEN_GUARD>) {
+    freshApp({ ...OPEN_GUARD, ...guard });
+    ({ cookie } = await signUp());
+  }
+
+  it("refuses a send over the per-send cap before creating anything upstream", async () => {
+    await withGuard({ maxOrderUsd: 10 });
+
+    const res = await post("/api/transfers", { asset_id: SOL.id, qty: "0.1", to: SOLANA_ADDRESS }, cookie);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "over_cap" });
+    expect(gateway.createTransfer).not.toHaveBeenCalled();
+  });
+
+  it("counts a dollar stable at $1 against the cap", async () => {
+    await withGuard({ maxOrderUsd: 10 });
+
+    const res = await post("/api/transfers", { asset_id: BASE_USDC.id, qty: "10.01", to: EVM_ADDRESS }, cookie);
+
+    expect(await res.json()).toMatchObject({ code: "over_cap" });
+  });
+
+  it("never signs a live send of a token it can't price", async () => {
+    await withGuard({});
+    await post("/api/transfers", { asset_id: PENGU.id, qty: "5", to: SOLANA_ADDRESS }, cookie);
+
+    const res = await post("/api/transfers/transfer-1/execute", {}, cookie);
+
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: "unpriced" });
+    expect(gateway.executeTransfer).not.toHaveBeenCalled();
+  });
+
+  it("enforces the total cap across live trades and sends", async () => {
+    await withGuard({ maxTotalUsd: 50 });
+    idt.liveTotalUsd.mockResolvedValue(49);
+    await post("/api/transfers", TRANSFER, cookie);
+
+    const res = await post("/api/transfers/transfer-1/execute", {}, cookie);
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "over_total_cap" });
+    expect(gateway.executeTransfer).not.toHaveBeenCalled();
+  });
+
+  it("adds each live send to the total", async () => {
+    await withGuard({ maxTotalUsd: 2 });
+    gateway.createTransfer.mockResolvedValueOnce(preparedTransfer("transfer-a")).mockResolvedValueOnce(preparedTransfer("transfer-b"));
+    await post("/api/transfers", TRANSFER, cookie);
+    await post("/api/transfers", TRANSFER, cookie);
+
+    expect((await post("/api/transfers/transfer-a/execute", {}, cookie)).status).toBe(200);
+    expect(await (await post("/api/transfers/transfer-b/execute", {}, cookie)).json()).toMatchObject({ code: "over_total_cap" });
+    expect(gateway.executeTransfer).toHaveBeenCalledTimes(1);
+  });
+});

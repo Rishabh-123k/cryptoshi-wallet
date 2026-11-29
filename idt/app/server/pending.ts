@@ -29,6 +29,13 @@ export class QuoteCache<R> {
     return now;
   }
 
+  /** The reviewed request, without consuming the entry (for checks that must run before signing). */
+  peek(id: string, customerId: string): R | undefined {
+    const entry = this.#entries.get(id);
+    if (!entry || entry.customerId !== customerId || Date.now() - entry.preparedAt > MAX_AGE_MS) return undefined;
+    return entry.request;
+  }
+
   take(id: string, customerId: string): Entry<R> | undefined {
     const entry = this.#entries.get(id);
     if (!entry || entry.customerId !== customerId) return undefined;
