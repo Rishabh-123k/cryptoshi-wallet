@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { TradeButtons, useRowTradeKeys } from "../components/QuickTrade.tsx";
-import { useAssets, useJars, useMe, usePortfolio, usePortfolioHistory, useTransactions } from "../api.ts";
+import { useAssets, useJars, useMe, usePortfolio, usePortfolioHistory, useTransactions, useWatchlist } from "../api.ts";
+import { MarketPulse } from "../components/MarketPulse.tsx";
+import { holdingPulse, pulsePick } from "../pulse.ts";
 import { TimeSeriesChart } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
 import type { HistoryWindow } from "../types.ts";
@@ -150,6 +152,10 @@ export function Home() {
   const inJars = jars.data ? Number(jars.data.allocated_usd) : 0;
   const freeCash = jars.data ? Number(jars.data.available_usd) : cashValue;
   const invested = total === null ? null : Math.max(0, total - cashValue);
+  // The watchlist is only fetched when no holding can be priced, so a funded wallet's home makes no extra call.
+  const needWatch = ready && portfolio.isSuccess && holdingPulse(rows, 1).length === 0;
+  const watchlist = useWatchlist(needWatch);
+  const pulse = pulsePick(rows, needWatch ? watchlist.data : undefined);
 
   return (
     <Page title={greeting()} subtitle="Here is where your money stands.">
@@ -256,6 +262,9 @@ export function Home() {
           {transactions.data?.data.length === 0 && <p className="text-sm text-muted">No activity yet.</p>}
         </Card>
       </div>
+
+      {/* Mounted only with something to quote, so its on-screen check starts with the card in the DOM. */}
+      {ready && portfolio.isSuccess && pulse.items.length > 0 && <MarketPulse pick={pulse} />}
     </Page>
   );
 }

@@ -114,7 +114,7 @@ export function useOdds(key: OddsKey | null, enabled = true): { odds: Odds | nul
 }
 
 /** True once the element has scrolled into view (and stays true), so list rows only ask for odds when seen. */
-function useSeen(ref: RefObject<Element | null>): boolean {
+export function useSeen(ref: RefObject<Element | null>): boolean {
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     const el = ref.current;
@@ -127,7 +127,7 @@ function useSeen(ref: RefObject<Element | null>): boolean {
   return seen;
 }
 
-function predictionsHref(key: OddsKey, symbol?: string): string {
+export function predictionsHref(key: OddsKey, symbol?: string): string {
   if (key.kind === "crypto") return `/predictions?asset=${key.asset}`;
   return `/asset/${encodeURIComponent(symbol ?? key.underlying)}?tab=predictions`;
 }

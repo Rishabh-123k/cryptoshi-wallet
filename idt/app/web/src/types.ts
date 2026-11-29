@@ -33,6 +33,9 @@ export interface BalanceItem {
   held: string;
   stable: boolean;
   tradeable: boolean;
+  /** The ticker the token tracks (AAPLX → AAPL, CBBTC → BTC); null when the catalog doesn't list it. */
+  underlying?: string | null;
+  asset_class?: "crypto" | "stock" | null;
 }
 
 export interface PortfolioBalance extends BalanceItem {

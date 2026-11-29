@@ -171,8 +171,8 @@ export function useMarketDetail(symbol: string, window: CandleWindow, enabled = 
   });
 }
 
-export function useWatchlist() {
-  return useQuery({ queryKey: ["watchlist"], queryFn: () => api<WatchItem[]>("/api/watchlist"), refetchInterval: 30_000 });
+export function useWatchlist(enabled = true) {
+  return useQuery({ queryKey: ["watchlist"], queryFn: () => api<WatchItem[]>("/api/watchlist"), refetchInterval: 30_000, enabled });
 }
 
 export function useToggleWatch() {

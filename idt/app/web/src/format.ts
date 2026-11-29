@@ -92,6 +92,8 @@ export interface Holding {
   price: number | null;
   value: number | null;
   change: number | null;
+  underlying: string | null;
+  asset_class: "crypto" | "stock" | null;
 }
 
 export function holdings(portfolio: Portfolio | undefined, assets: AssetRow[] | undefined): Holding[] {
@@ -115,6 +117,8 @@ export function holdings(portfolio: Portfolio | undefined, assets: AssetRow[] | 
       price,
       value: toRatio(row.value) ?? (price === null ? null : Number(row.total) * price),
       change: row.stable ? null : (toRatio(row.change_24h_pct, 100) ?? toRatio(asset?.change_24h)),
+      underlying: row.underlying ?? null,
+      asset_class: row.asset_class ?? null,
     };
   });
 }
