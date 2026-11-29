@@ -3,6 +3,15 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 06:07 — claude — feat: Market pulse card on the wallet home
+- `idt/app/server/routes/wallet.ts`: `/api/portfolio` balances (priced and unpriced) now carry `underlying` and `asset_class` from the catalog (AAPLX → AAPL stock, CBBTC → BTC; null when unlisted). Holdings had no way to say which underlying they track. `routes.test.ts`: new test; the unpriced-fallback expectation now includes the two null fields.
+- `idt/app/web/src/pulse.ts` (new) + `pulse.test.ts` (5 tests): `holdingPulse` (non-cash, non-stable, largest first, one slot per underlying, max 3), `watchPulse`, `pulsePick` (watchlist only when no holding is priceable). Uses `oddsKeyFor`, so BTC/ETH wrappers map the same way as everywhere else.
+- `components/MarketPulse.tsx` (new): compact card, three tiles on md+, stacked at 390px; "NN% up", resolution time, market/model dot; tiles link to the asset's predictions, header links to /predictions. Odds load only once the card is on screen (`useSeen`); the card hides when nothing prices.
+- `pages/Home.tsx`: card below Holdings/Recent activity, mounted only when there's something to quote. `api.ts`: `useWatchlist(enabled)` so Home fetches the watchlist only when needed. `Odds.tsx`: exports `useSeen` and `predictionsHref`. `format.ts`/`types.ts`: Holding/BalanceItem carry underlying and asset_class.
+- Verified: npm test 446 passed (1 skipped); typecheck clean. Playwright on localhost:5173 with mocked /api (no login, no gateway) and real engine reads: 390px and 1512px render, no horizontal overflow, no engine calls before scroll, watchlist fallback works, card hides on engine 404.
+- Commits: `7dca006`, `1fe5aea`.
+- State: done. Next: not checked against a real logged-in wallet. The new server fields show up only after the server reloads (tsx watch should pick them up).
+
 ## 2026-11-29 06:05 — claude — chore: move the wallet to its own public repo, cryptoshi-wallet
 - On the user's decision, the wallet now lives at github.com/Rishabh-123k/cryptoshi-wallet. Its `main` is the scrubbed `feat/trading-wallet` with full history, and the branch is deleted from the old Cryptoshi repo. Local remote `wallet` = the new repo; `origin` = Cryptoshi.
 - `.gitleaks.toml`: allowlists `idt/fixtures/` (recorded public Polymarket responses; Pyth feed ids flagged as generic-api-key). Full-history gitleaks scan: no leaks.
