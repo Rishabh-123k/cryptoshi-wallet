@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import type { AssetCatalog } from "./assets.ts";
+import { env } from "./env.ts";
 import type { IdtClient } from "./idt.ts";
 import type { ResetNotifier } from "./password-reset.ts";
 import { jarRoutes } from "./routes/jars.ts";
@@ -17,6 +18,7 @@ import { healthRoutes } from "./routes/health.ts";
 import { rampRoutes } from "./routes/ramps.ts";
 import { transferRoutes } from "./routes/transfers.ts";
 import { walletRoutes } from "./routes/wallet.ts";
+import { noStore, sameOriginWrites, securityHeaders } from "./security.ts";
 import type * as gateway from "./tm/gateway.ts";
 
 export interface TradeGuard {
@@ -34,12 +36,17 @@ export interface AppDeps {
   notifyPasswordReset: ResetNotifier;
   // The reviewer login shown on the sign-in page (DEMO_EMAIL/DEMO_PASSWORD), only while DRY_RUN is on.
   demo?: { email: string; password: string };
+  // Where the web app is served (APP_URL): decides HSTS and the origin a state-changing request may come from.
+  appUrl?: string;
 }
 
 const DIST = "./dist";
 
 export function createApp(deps: AppDeps) {
+  const appUrl = deps.appUrl ?? env.APP_URL;
   const app = new Hono()
+    .use(securityHeaders(appUrl))
+    .use("/api/*", noStore, sameOriginWrites(appUrl))
     .route("/api", healthRoutes(deps))
     .route("/api", authRoutes(deps))
     .route("/api", walletRoutes(deps))

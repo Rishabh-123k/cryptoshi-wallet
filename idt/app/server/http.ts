@@ -14,12 +14,13 @@ export class ApiError extends Error {
   readonly type: string;
   readonly code: string | undefined;
   readonly fieldViolations: FieldViolation[] | undefined;
+  readonly headers: Record<string, string> | undefined;
 
   constructor(
     status: ContentfulStatusCode,
     type: string,
     message: string,
-    options: { code?: string; fieldViolations?: FieldViolation[] } = {},
+    options: { code?: string; fieldViolations?: FieldViolation[]; headers?: Record<string, string> } = {},
   ) {
     super(message);
     this.name = "ApiError";
@@ -27,6 +28,7 @@ export class ApiError extends Error {
     this.type = type;
     this.code = options.code;
     this.fieldViolations = options.fieldViolations;
+    this.headers = options.headers;
   }
 }
 
@@ -68,6 +70,7 @@ export function errorResponse(err: Error, c: Context): Response {
         ...(err.fieldViolations && { field_violations: err.fieldViolations }),
       },
       err.status,
+      err.headers,
     );
   }
   console.error(err);

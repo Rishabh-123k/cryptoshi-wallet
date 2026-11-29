@@ -8,6 +8,7 @@ import type { PriceBook, PriceQuote } from "../prices.ts";
 import { TMError } from "../tm/errors.ts";
 import type { IdtClient } from "../idt.ts";
 import type * as gatewayModule from "../tm/gateway.ts";
+import { env } from "../env.ts";
 import { signerPublicKeyCompressedHex } from "../tm/stamp.ts";
 import { assetItem, verifiesStamp } from "../testing.ts";
 import type { AssetItem, CreateOrderResponse, OrganizationUser, TransactionDetail, TransferDetail } from "../tm/types.ts";
@@ -1835,5 +1836,218 @@ describe("account event stream route", () => {
     freshApp();
     expect((await get("/api/stream/account")).status).toBe(401);
     expect(gateway.streamEvents).not.toHaveBeenCalled();
+  });
+});
+
+describe("security hardening", () => {
+  const APP_URL = "http://localhost:5173";
+
+  function appWith(extra: Partial<Parameters<typeof createApp>[0]> = {}) {
+    freshApp();
+    app = createApp({
+      gateway,
+      assets: catalog,
+      prices: priceBook,
+      guard: OPEN_GUARD,
+      idt,
+      notifyPasswordReset: (email, link) => resetLinks.push({ email, link }),
+      appUrl: APP_URL,
+      ...extra,
+    });
+  }
+
+  function postWith(path: string, body: unknown, headers: Record<string, string>) {
+    return app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  }
+
+  beforeEach(() => appWith());
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  describe("headers", () => {
+    it("sends the security headers and no-store on API answers, errors included", async () => {
+      for (const res of [await get("/api/nope"), await get("/api/me"), await get("/api/demo-login")]) {
+        const csp = res.headers.get("Content-Security-Policy") ?? "";
+        expect(csp).toContain("default-src 'self'");
+        expect(csp).toContain("script-src 'self'");
+        expect(csp).toContain("style-src 'self' https://fonts.googleapis.com");
+        expect(csp).toContain("font-src 'self' https://fonts.gstatic.com data:");
+        expect(csp).toContain("frame-ancestors 'none'");
+        expect(csp).toContain("object-src 'none'");
+        expect(csp).toContain("worker-src 'self'");
+        expect(csp).not.toContain("unsafe-inline");
+        expect(csp).not.toContain("upgrade-insecure-requests");
+        expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+        expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+        expect(res.headers.get("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
+        expect(res.headers.get("Permissions-Policy")).toMatch(/camera=\(\).*microphone=\(\).*clipboard-write=\(self\)/);
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+        expect(res.headers.get("Strict-Transport-Security")).toBeNull();
+      }
+    });
+
+    it("adds HSTS and upgrade-insecure-requests only when the site is https", async () => {
+      appWith({ appUrl: "https://cryptoshi.fly.dev" });
+
+      const res = await get("/api/me");
+
+      expect(res.headers.get("Strict-Transport-Security")).toBe("max-age=63072000; includeSubDomains");
+      expect(res.headers.get("Content-Security-Policy")).toContain("upgrade-insecure-requests");
+    });
+  });
+
+  describe("cross-site request checks", () => {
+    const login = { email: "nobody@example.com", password: "password123" };
+
+    it.each([
+      ["a foreign Origin", { Origin: "https://evil.example" }],
+      ["Origin null", { Origin: "null" }],
+      ["a cross-site fetch without Origin", { "Sec-Fetch-Site": "cross-site" }],
+      ["a same-site (sibling subdomain) fetch without Origin", { "Sec-Fetch-Site": "same-site" }],
+    ])("refuses a state-changing request with %s before it runs", async (_, headers) => {
+      const res = await postWith("/api/signup", { email: "csrf@example.com", password: "password123" }, headers);
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ code: "cross_site" });
+      expect(gateway.createOrganizationUser).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the APP_URL origin (the Vite dev server)", { Origin: APP_URL }],
+      ["an Origin matching the request's own host", { Origin: "http://127.0.0.1:4747", Host: "127.0.0.1:4747" }],
+      ["Sec-Fetch-Site same-origin", { "Sec-Fetch-Site": "same-origin" }],
+      ["no browser headers at all (curl, demo:seed)", {}],
+    ])("lets through a request from %s", async (_, headers) => {
+      const res = await postWith("/api/login", login, headers);
+
+      expect(res.status).toBe(401);
+    });
+
+    it("leaves reads alone", async () => {
+      const res = await app.request("/api/demo-login", { headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" } });
+
+      expect(res.status).toBe(200);
+    });
+  });
+
+  describe("rate limits", () => {
+    it("locks an email after 10 failed sign-ins, answering 429 with Retry-After, even for the right password", async () => {
+      const { email } = await signUp();
+      for (let i = 0; i < 10; i++) expect((await post("/api/login", { email, password: "wrong-password" })).status).toBe(401);
+
+      const locked = await post("/api/login", { email: email.toUpperCase(), password: "password123" });
+
+      expect(locked.status).toBe(429);
+      expect(Number(locked.headers.get("Retry-After"))).toBeGreaterThan(0);
+      expect(Number(locked.headers.get("Retry-After"))).toBeLessThanOrEqual(15 * 60);
+      expect(await locked.json()).toMatchObject({ type: "resource_exhausted", code: "rate_limited" });
+    });
+
+    it("answers an unknown email exactly like a wrong password, and limits it the same way", async () => {
+      const { email } = await signUp();
+      const known = await post("/api/login", { email, password: "wrong-password" });
+      const unknown = await post("/api/login", { email: "ghost@example.com", password: "wrong-password" });
+
+      expect(unknown.status).toBe(known.status);
+      expect(await unknown.json()).toEqual(await known.json());
+      for (let i = 0; i < 9; i++) await post("/api/login", { email: "ghost@example.com", password: "wrong-password" });
+      expect((await post("/api/login", { email: "ghost@example.com", password: "x" })).status).toBe(429);
+    });
+
+    it("doesn't count successful sign-ins against the account, so the shared demo login keeps working", async () => {
+      const { email } = await signUp();
+      for (let i = 0; i < 12; i++) expect((await post("/api/login", { email, password: "password123" })).status).toBe(200);
+    });
+
+    it("limits sign-in attempts per IP (Fly-Client-IP on Fly), whatever the email", async () => {
+      vi.stubEnv("FLY_APP_NAME", "cryptoshi");
+      const from = (ip: string, n: number) => postWith("/api/login", { email: `ip${n}@example.com`, password: "wrong-password" }, { "Fly-Client-IP": ip });
+      for (let i = 0; i < 30; i++) expect((await from("198.51.100.7", i)).status).toBe(401);
+
+      const blocked = await from("198.51.100.7", 99);
+      const other = await from("203.0.113.9", 100);
+
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers.get("Retry-After")).toMatch(/^\d+$/);
+      expect(other.status).toBe(401);
+    });
+
+    it("limits sign-ups per IP", async () => {
+      for (let i = 0; i < 10; i++) await post("/api/signup", { email: `many${i}@example.com`, password: "password123" });
+
+      const res = await post("/api/signup", { email: "one-more@example.com", password: "password123" });
+
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toMatch(/^\d+$/);
+    });
+
+    it("limits reset requests per email without revealing whether it exists", async () => {
+      for (const email of ["ghost@example.com", (await signUp()).email]) {
+        for (let i = 0; i < 3; i++) expect((await post("/api/password/forgot", { email })).status).toBe(202);
+        expect((await post("/api/password/forgot", { email })).status).toBe(429);
+      }
+    });
+
+    it("enforces the 8-character minimum and allows long passwords", async () => {
+      expect((await post("/api/signup", { email: "short@example.com", password: "1234567" })).status).toBe(400);
+      expect((await post("/api/signup", { email: "long@example.com", password: "p".repeat(128) })).status).toBe(201);
+    });
+  });
+
+  describe("session cookie", () => {
+    it("is HttpOnly and SameSite=Lax, and Secure over https", async () => {
+      const res = await app.request("https://cryptoshi.test/api/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "secure@example.com", password: "password123" }),
+      });
+
+      const cookie = res.headers.get("Set-Cookie") ?? "";
+      expect(cookie).toMatch(/HttpOnly/);
+      expect(cookie).toMatch(/SameSite=Lax/);
+      expect(cookie).toMatch(/Secure/);
+    });
+
+    it.skipIf(env.APP_URL.startsWith("https:"))("isn't Secure on plain-http localhost", async () => {
+      const res = await post("/api/signup", { email: "plain@example.com", password: "password123" });
+
+      expect(res.headers.get("Set-Cookie")).not.toMatch(/Secure/);
+    });
+
+    it("issues a new token on every sign-in and ends the one the request came with", async () => {
+      const { cookie: first, email } = await signUp();
+
+      const again = await app.request("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: first },
+        body: JSON.stringify({ email, password: "password123" }),
+      });
+      const second = sessionCookie(again);
+
+      expect(second).not.toBe(first);
+      expect((await get("/api/me", second)).status).toBe(200);
+      expect((await get("/api/me", first)).status).toBe(401);
+    });
+
+    it("revokes the token on the server at logout, so a copied cookie stops working", async () => {
+      const { cookie, email } = await signUp();
+      const other = sessionCookie(await post("/api/login", { email, password: "password123" }));
+
+      await post("/api/logout", {}, cookie);
+
+      expect((await get("/api/me", cookie)).status).toBe(401);
+      expect((await get("/api/me", other)).status).toBe(200);
+    });
+
+    it("expires a session after 7 days on the server, whatever the browser keeps", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      const { cookie } = await signUp();
+
+      vi.setSystemTime(Date.now() + 7 * 86_400_000 + 1_000);
+
+      expect((await get("/api/me", cookie)).status).toBe(401);
+    });
   });
 });
