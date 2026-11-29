@@ -221,7 +221,8 @@ function Rules({ dists }: { dists: DistributionView[] }) {
 }
 
 export function Markets() {
-  const [asset, setAsset] = useState<IdtAsset>("BTC");
+  // ?asset=ETH opens ETH (odds blocks elsewhere link here per asset).
+  const [asset, setAsset] = useState<IdtAsset>(() => (new URLSearchParams(window.location.search).get("asset") === "ETH" ? "ETH" : "BTC"));
   const [day, setDay] = useState<string | null>(null);
   const ladders = useLadders(asset);
   const days = useMemo(() => byDay(ladders.data ?? []), [ladders.data]);

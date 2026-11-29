@@ -98,6 +98,7 @@ Not themed:
 | PriceChange, AssetTile, TxGlyph, TxAmount | ui.tsx | |
 | SettlementNotice | ui.tsx | includes the dry_run state |
 | SurvivalChart, BucketPanels | charts.tsx | probability ladder on asset detail |
+| OddsBlock, OddsCard, OddsChip, OddsSparkline | Odds.tsx | "what the market thinks": order tickets, asset Overview, list rows; helpers in `odds.ts` |
 
 ## Information architecture: wallet first
 cryptoshi is a **trading wallet**. Prediction pricing is an additional feature in its own nav group and tab, not the centrepiece.
@@ -121,5 +122,5 @@ cryptoshi is a **trading wallet**. Prediction pricing is an additional feature i
 | Settings | `/settings` | Settings.tsx |
 
 Rules:
-- No YES/NO prices in the market list rows.
+- No YES/NO prices in the market list rows. A row may carry one odds chip (`↑ 54%`, the likelier direction at the next resolution, with an info/model dot for the source), fetched only once the row is on screen (`components/Odds.tsx`).
 - No prominent prediction widgets on the wallet home; at most one small link card.

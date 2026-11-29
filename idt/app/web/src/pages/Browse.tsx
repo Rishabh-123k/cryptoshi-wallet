@@ -8,6 +8,7 @@ import { api, qs, useAssets, useStocks, useToggleWatch, useWatchlist } from "../
 import { Page } from "../components/AppShell.tsx";
 import { Segmented } from "../components/controls.tsx";
 import { OffHoursBadge } from "../components/OffHoursBadge.tsx";
+import { OddsChip, oddsKeyFor } from "../components/Odds.tsx";
 import { AssetTile, Badge, Banner, Button, Card, Mono, PriceChange, Spinner, WatchStar } from "../components/ui.tsx";
 import { chainName, chooseBuyListing, issuerLabel, livePriceOrNull, orderStockGroups, POPULAR_STOCKS, toRatio, usd } from "../format.ts";
 import { useDebounced, useLivePrices } from "../hooks.ts";
@@ -155,10 +156,13 @@ function GroupRow({ g, prices, watch }: { g: StockGroup; prices: PriceMap; watch
           <AssetTile symbol={g.underlying} icon={g.listings[0]?.icon} size={34} />
           <span className="flex min-w-0 flex-col gap-0.5">
             <span className="truncate text-[15px] font-bold">{g.name}</span>
-            <Mono className="truncate text-xs text-muted">
-              {g.underlying}
-              {g.listings.length > 1 && <span className="font-sans text-faint lg:hidden"> · {g.listings.length} listings</span>}
-            </Mono>
+            <span className="flex min-w-0 items-center gap-2">
+              <Mono className="truncate text-xs text-muted">
+                {g.underlying}
+                {g.listings.length > 1 && <span className="font-sans text-faint lg:hidden"> · {g.listings.length} listings</span>}
+              </Mono>
+              <OddsChip oddsKey={{ kind: "stock", underlying: g.underlying }} />
+            </span>
           </span>
         </Link>
         <span className="hidden flex-wrap items-center gap-1 lg:flex">
@@ -224,7 +228,10 @@ function WatchRows({ items, prices, watch }: { items: WatchItem[]; prices: Price
               <AssetTile symbol={w.underlying} size={34} />
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="truncate text-[15px] font-bold">{w.name ?? w.symbol}</span>
-                <Mono className="text-xs text-muted">{w.symbol}</Mono>
+                <span className="flex items-center gap-2">
+                  <Mono className="text-xs text-muted">{w.symbol}</Mono>
+                  <OddsChip oddsKey={oddsKeyFor(w)} />
+                </span>
               </span>
             </span>
             <span className="hidden text-xs text-muted lg:block">{w.asset_class ?? ""}</span>
@@ -369,7 +376,10 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
                 <AssetTile symbol={t.symbol} icon={t.icon} size={34} />
                 <span className="flex min-w-0 flex-col gap-0.5">
                   <span className="truncate text-[15px] font-bold">{t.name}</span>
-                  <Mono className="text-xs text-muted">{t.symbol}</Mono>
+                  <span className="flex items-center gap-2">
+                    <Mono className="text-xs text-muted">{t.symbol}</Mono>
+                    <OddsChip oddsKey={oddsKeyFor(t)} />
+                  </span>
                 </span>
               </span>
               <span className="hidden text-xs text-muted lg:block">{chainName(t.chain)}</span>
@@ -382,7 +392,7 @@ function CryptoTab({ watch }: { watch: ReturnType<typeof useWatch> }) {
         })}
       </Card>
       <p className="m-0 text-xs text-faint">
-        Prediction-market odds for BTC and ETH are under <Link to="/predictions">Predictions</Link>.
+        ↑/↓ is the likelier direction at the next resolution: blue-marked odds come from Polymarket or Kalshi, violet from the vol model. Full BTC and ETH odds are under <Link to="/predictions">Predictions</Link>.
       </p>
     </>
   );

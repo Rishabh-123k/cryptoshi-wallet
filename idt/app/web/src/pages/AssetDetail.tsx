@@ -5,7 +5,7 @@ import { Page } from "../components/AppShell.tsx";
 import { useQuickTrade } from "../components/QuickTrade.tsx";
 import { useFreeCashByChain } from "../components/JarDip.tsx";
 import { OffHoursBadge } from "../components/OffHoursBadge.tsx";
-import { OddsStrip } from "../components/OddsStrip.tsx";
+import { OddsCard, oddsKeyFor } from "../components/Odds.tsx";
 import { BucketPanels, focusDomain, Legend, SurvivalChart, TimeSeriesChart, type CurveSeries, type SeriesPoint } from "../components/charts.tsx";
 import { Segmented } from "../components/controls.tsx";
 import {
@@ -639,19 +639,8 @@ export function AssetDetail() {
             <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-5">
               <CandleCard symbol={d.symbol} window={chartWindow} onWindow={setChartWindow} />
               <div className="flex flex-col gap-4">
-                {d.asset_class === "stock" ? (
-                  <OddsStrip underlying={d.underlying} symbol={d.symbol} />
-                ) : (
-                  evidence && (
-                    <button
-                      type="button"
-                      onClick={() => setTab("predictions")}
-                      className="cursor-pointer border-none bg-transparent p-0 text-left text-[13px] text-muted underline hover:text-text"
-                    >
-                      See what prediction markets imply for {d.underlying} →
-                    </button>
-                  )
-                )}
+                {/* "What the market thinks", up top so the odds sit next to the Buy/Sell decision. */}
+                <OddsCard oddsKey={oddsKeyFor(d)} symbol={d.symbol} />
                 <PositionCard detail={d} />
                 <ListingsCard listings={d.listings} current={d.symbol} />
               </div>

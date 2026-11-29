@@ -32,6 +32,7 @@ import { useDebounced, useNow } from "../hooks.ts";
 import { snapshotAttachment, useOrderTicket, type Side } from "../orderTicket.ts";
 import { OrderError } from "../components/QuickTrade.tsx";
 import { JarDipWarning, useFreeCash } from "../components/JarDip.tsx";
+import { OddsBlock, oddsKeyFor, type OddsKey } from "../components/Odds.tsx";
 import type { AssetRow, CancelResult, CatalogListing, OpenOrder } from "../types.ts";
 import {
   EVIDENCE_ASSET,
@@ -386,6 +387,8 @@ function Ticket({
   selection,
   dryRun,
   canAttach,
+  oddsKey,
+  oddsName,
 }: {
   token: AssetRow;
   side: Side;
@@ -397,6 +400,9 @@ function Ticket({
   dryRun: boolean;
   // BTC/ETH tokens may attach ladder evidence (optional); any token executes with just the confirm token.
   canAttach: boolean;
+  // Which engine ladder prices this token's odds (BTC/ETH, or a stock's underlying); null shows none.
+  oddsKey: OddsKey | null;
+  oddsName: string;
 }) {
   const snapshot = evidence?.ladders.find((l) => ladderKey(l) === selection.ladderKey);
   const pick = {
@@ -505,6 +511,9 @@ function Ticket({
           )}
         </p>
       </div>
+
+      {/* What the market thinks: loads on its own and never gates Confirm. */}
+      <OddsBlock oddsKey={oddsKey} symbol={oddsName} side={side} priceEach={priceEach} tokenPrice={token.price ? Number(token.price) : null} />
 
       {buy && chainCash !== null && <JarDipWarning amountUsd={Number(settled) || 0} chainCashUsd={chainCash} disabled={flow !== null} />}
       {quote.data?.simulated && (
@@ -742,6 +751,8 @@ export function Trade() {
             selection={effective}
             dryRun={guard.data?.dry_run ?? true}
             canAttach={evidenceAsset !== undefined}
+            oddsKey={oddsKeyFor(stock && stockListing ? stockListing : { symbol: token.symbol })}
+            oddsName={stock && stockListing ? stockListing.underlying : (evidenceAsset ?? token.symbol)}
           />
           </div>
           {evidenceAsset ? (

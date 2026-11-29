@@ -5,7 +5,7 @@ import { buyChoiceNote, chainName, chooseBuyListing, holdings, sanitizeDecimal, 
 import { useTradeGuard } from "../idt.ts";
 import { orderErrorView, quickTradeKey, sellChips, useOrderTicket, type Side } from "../orderTicket.ts";
 import type { BalanceItem, CatalogListing } from "../types.ts";
-import { OddsStrip } from "./OddsStrip.tsx";
+import { OddsBlock, oddsKeyFor } from "./Odds.tsx";
 import { JarDipWarning, useFreeCash, useFreeCashByChain } from "./JarDip.tsx";
 import { AssetTile, Badge, Banner, Button, DetailRow, Drawer, Label, SettlementNotice, Spinner, TextButton } from "./ui.tsx";
 
@@ -135,7 +135,7 @@ const BUY_CHIPS = ["10", "25", "50", "100"];
 // On a phone, focusing the amount at once would throw the keyboard over the sheet before the user has read it.
 const COARSE_POINTER = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
-function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initialSide: Side }) {
+function QuickTicket({ listing, initialSide, onNavigate }: { listing: CatalogListing; initialSide: Side; onNavigate?: () => void }) {
   const portfolio = usePortfolio();
   const assets = useAssets();
   const guard = useTradeGuard();
@@ -231,6 +231,16 @@ function QuickTicket({ listing, initialSide }: { listing: CatalogListing; initia
         {quote.isFetching ? "Getting a quote…" : quote.data ? "Quote refreshes every 10s · confirmation valid 60s" : "Enter an amount to see a live quote."}
       </span>
 
+      {/* What the market thinks: loads on its own and never gates Confirm. */}
+      <OddsBlock
+        oddsKey={oddsKeyFor(listing)}
+        symbol={listing.underlying || listing.symbol}
+        side={side}
+        priceEach={priceEach}
+        tokenPrice={listing.price ? Number(listing.price) : null}
+        onNavigate={onNavigate}
+      />
+
       {overCap && <span className="text-center text-xs text-amber">Over the {usd(guard.data!.max_order_usd)} per-order cap.</span>}
       {buy && chainCash !== null && <JarDipWarning amountUsd={Number(settled) || 0} chainCashUsd={chainCash} disabled={flow !== null} />}
       {quote.data?.simulated && (
@@ -303,7 +313,6 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
         )}
         {guard.data && (guard.data.dry_run ? <Badge tone="amber">DRY_RUN</Badge> : <Badge tone="down">LIVE</Badge>)}
       </div>
-      {listing?.asset_class === "stock" && <OddsStrip underlying={listing.underlying} symbol={listing.symbol} onNavigate={onClose} />}
       {detail.isPending && <Spinner />}
       {detail.error && <Banner tone="error">{detail.error.message}</Banner>}
       {d && !listing && <Banner tone="error">That listing isn't in the catalog.</Banner>}
@@ -327,7 +336,7 @@ function QuickTradeDrawer({ target, onClose }: { target: QuickTradeTarget; onClo
           </span>
         </Banner>
       )}
-      {listing && listing.orderable && <QuickTicket key={listing.id} listing={listing} initialSide={target.side} />}
+      {listing && listing.orderable && <QuickTicket key={listing.id} listing={listing} initialSide={target.side} onNavigate={onClose} />}
       <Link to={tradeHref} onClick={onClose} className="mt-auto text-sm text-muted">
         Advanced: open the full Trade page →
       </Link>
