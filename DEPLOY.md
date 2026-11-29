@@ -54,7 +54,9 @@ Run these from the repo root. `"$(cat …)"` reads each value from the file with
 **Required.** `start.sh` refuses to boot without these:
 
 ```sh
-# Supabase transaction pooler URL. URL-encode special characters in the password.
+# Supabase transaction pooler URL. URL-encode special characters in the password. The pooler host varies by
+# project (aws-0-, aws-1-, aws-2-…): copy it from Connect in the dashboard, or run `supabase link` and read
+# supabase/.temp/pooler-url.
 fly secrets set --stage DATABASE_URL='postgresql://postgres.<ref>:<password>@aws-0-us-east-1.pooler.supabase.com:6543/postgres'
 
 # A FRESH signer key and session secret, only for the demo. Never your local idt/app/data/ files.

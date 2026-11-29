@@ -24,3 +24,8 @@ idt/app/designs
 idt/app/specs
 **/*.test.ts
 **/testdata
+# iCloud sync conflict copies
+* 2
+* 2.*
+**/* 2
+**/* 2.*
