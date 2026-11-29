@@ -40,7 +40,7 @@ export function TextButton({ onClick, children }: { onClick: () => void; childre
 
 export function DetailRow({ label, value, last = false }: { label: string; value: string; last?: boolean }) {
   return (
-    <div className={`flex justify-between py-3 text-sm ${last ? "" : "border-b border-line"}`}>
+    <div className={`flex justify-between gap-4 py-3 text-sm ${last ? "" : "border-b border-line"}`}>
       <span className="text-muted">{label}</span>
       <Mono>{value}</Mono>
     </div>

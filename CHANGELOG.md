@@ -3,6 +3,11 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 05:52 — claude — fix(web): live-update retry "Illegal invocation"; DetailRow gap
+- `web/src/accountEvents.ts`: the default timers called the global setTimeout as a method of a plain object. Browsers throw "Illegal invocation", so after a connection error the reconnect was never scheduled. They're arrow wrappers now. The theme agent found this.
+- `web/src/components/ui.tsx`: `DetailRow` has `gap-4`, so the label and value no longer run together at 390px (seen on the Trade guard card).
+- State: done; tsc web clean; accountEvents tests 7 passed.
+
 ## 2026-11-29 05:50 — theme-agent — feat(web): "True Markets" theme and an Appearance picker in Settings
 - Research: truemarkets.co's Next.js CSS (dark `:root` tokens, radius scale, font stacks). Colours and type only; no logo or images were copied.
 - `idt/app/web/src/styles.css`:

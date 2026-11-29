@@ -92,7 +92,8 @@ export function startAccountEvents({
   onEvent,
   onReset,
   onMode,
-  timers = { setTimeout, clearTimeout },
+  // Arrow wrappers: calling the bare globals as methods of this object throws "Illegal invocation" in browsers.
+  timers = { setTimeout: ((fn: () => void, ms?: number) => setTimeout(fn, ms)) as typeof setTimeout, clearTimeout: (id) => clearTimeout(id) },
   reopenMs = 30_000,
 }: AccountStreamOptions): () => void {
   let stopped = false;
