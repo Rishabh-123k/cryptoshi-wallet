@@ -3,6 +3,12 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 07:45 — claude — session handoff: build done; submission logistics are with the user
+- Cleanup: deleted the 97 iCloud "name 2" copies after checking each one. Every one was identical, an empty dir, or an older committed or pre-edit version. Also deleted the backup bundle from before the history scrub, which still held the old secrets.
+- Decided: judges use https://cryptoshi.fly.dev with the reviewer login (dry run). The real tiny live trade is done in the LOCAL live app. The local TM_TOKENS is CBBTC@base and ETH@base, so the trade is e.g. a $2 ETH buy on Base, not SOL.
+- State: done. The app, the deploy and the docs are complete. Tests: npm 446 passed (1 skipped), pytest 110 passed (1 skipped).
+- Next (user): the live tx → `<LIVE_TX_HASH>` in README.md and idt/app/README.md; the demo video → `<VIDEO_URL>`; the DevSpot submission per idt/docs/product-direction.md §5 checklist, before 2026-11-29 23:59 UTC; revoke the xAI key and rotate the Snowflake password.
+
 ## 2026-11-29 07:36 — claude — deploy: cryptoshi.fly.dev is live (DRY_RUN, isolated demo)
 - Moved the project from ~/Desktop/…/OpenSource (iCloud-synced) to ~/Projects/OpenSource. Rewrote the absolute paths in idt/.venv/bin and copied the Claude memory to the new project key.
 - New Supabase project `cryptoshi-demo` (ref smcsewqjtnnuywxrsmqg, us-east-1), separate from the user's existing "Cryptoshi" project and from local data. 0001_init.sql applied. The pooler host is aws-2-us-east-1 (port 6543). The DB password is in ~/.cryptoshi-demo/db-password.
