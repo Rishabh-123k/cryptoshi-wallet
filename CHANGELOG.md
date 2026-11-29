@@ -3,6 +3,31 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 05:50 — theme-agent — feat(web): "True Markets" theme and an Appearance picker in Settings
+- Research: truemarkets.co's Next.js CSS (dark `:root` tokens, radius scale, font stacks). Colours and type only; no logo or images were copied.
+- `idt/app/web/src/styles.css`:
+  - New `html[data-theme="truemarkets"]` block that overrides every colour token: background #05070c, cards #13171f/#1a1e26, text #e4e7ee/#b1b4bc/#8b8f99, accent #75cdff, primary #3860ff, up #24d389, down #ff5a6e, amber #ffe454, model #ab8fff.
+  - Plus Jakarta Sans display font, a flat page with a blue glow (no grid), a sky-blue focus ring, and 0.5rem field radius.
+  - The square-corner reset is now scoped to the default theme.
+  - New `primary`/`primary-hover`/`on-primary` tokens (the default values keep the old off-white button).
+- `web/src/components/ui.tsx`: the primary button uses the new tokens. `BUTTON_BASE` gets `rounded-lg`, which only shows in the TM theme.
+- `web/src/theme.ts` (new): the theme list, plus `readTheme`, `applyTheme` (data-theme and meta theme-color), `setTheme` and `initTheme`. They are storage-safe.
+- `web/src/theme.test.ts` (new, 7 tests): also runs `public/theme-init.js` against fakes to check that it matches `theme.ts`.
+- `web/public/theme-init.js` (new) and `web/index.html`: the theme is applied before first paint. This is an external script, which the CSP `script-src 'self'` allows, so no CSP change was needed. Plus Jakarta Sans was added to the Google Fonts link.
+- `main.tsx`: calls `initTheme()` before render.
+- `web/src/pages/Settings.tsx`: new Appearance card, a radiogroup with "cryptoshi (default)" and "True Markets", each with a swatch. It is 2 columns from sm and stacks on phones.
+- `idt/docs/design-spec.md`: Themes section with the TM token table, the sources and the contrast ratios. Every text token is at least 4.5:1 on ink, panel, raised and hover.
+- Verified:
+  - npm test: 439 passed, 1 skipped. Typecheck clean.
+  - The production build (to the scratchpad) keeps `<script src="/theme-init.js">` and the scoped reset.
+  - Playwright /login in both themes at 1440 and 390: correct data-theme, meta, fonts and button colours, no horizontal overflow, no console errors.
+  - /settings with every /api call faked in the browser (no server or gateway calls): picking a theme switches, persists across a reload and switches back, at desktop and 390.
+- State: done. Not checked: other signed-in pages in the TM theme (they need a real session). `charts.tsx` hex colours are not themed.
+- Next:
+  - Bug found (not mine, not fixed): `web/src/accountEvents.ts` `s.onerror` calls `timers.setTimeout(...)` with `timers` defaulting to `{ setTimeout, clearTimeout }`. In Chrome that throws "Illegal invocation" because window.setTimeout is called with the wrong `this`, so the SSE fallback to polling never schedules its reopen. Seen in the faked /settings run.
+  - DetailRow has no gap, so on 390px "Mode" runs into "Dry run: …" on the Trade guard card. This happens in both themes.
+  - The service worker caches `/theme-init.js` cache-first. Bump `CACHE` in sw.js if that file changes.
+
 ## 2026-11-29 05:45 — claude — fix: prices and spot when True Markets' history and CeFi quote stop answering
 - Cause, checked against the live API on 2026-11-29:
   - `/v1/defi/market/prices/history` (and the batch and candles endpoints) now answer 404 "no price data found" for BTC, ETH, SOL and most xStocks (AAPLX, NVDAX…). A few listings still answer (CBBTC, CBETH, AAPLC, SPYX).
