@@ -7,10 +7,10 @@ import { percent } from "../format.ts";
 type Variant = "primary" | "secondary";
 
 const BUTTON_BASE =
-  "inline-flex h-12 items-center justify-center gap-2 border px-[22px] font-mono text-[14px] font-medium no-underline transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-12 items-center justify-center gap-2 rounded-lg border px-[22px] font-mono text-[14px] font-medium no-underline transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 const BUTTON_VARIANT: Record<Variant, string> = {
-  primary: "border-text bg-text text-ink hover:bg-white hover:text-ink",
+  primary: "border-primary bg-primary text-on-primary hover:border-primary-hover hover:bg-primary-hover hover:text-on-primary",
   secondary: "border-text bg-transparent text-text hover:bg-text hover:text-ink",
 };
 

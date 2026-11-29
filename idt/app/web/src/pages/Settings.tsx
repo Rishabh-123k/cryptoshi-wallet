@@ -4,6 +4,7 @@ import { Page } from "../components/AppShell.tsx";
 import { Badge, Banner, Button, Card, DetailRow, Label, Spinner } from "../components/ui.tsx";
 import { chainName, passwordProblem, shortAddress, usd } from "../format.ts";
 import { useTradeGuard } from "../idt.ts";
+import { readTheme, setTheme, THEMES, type ThemeId, type ThemeOption } from "../theme.ts";
 
 const INPUT = "h-11 rounded-xl border border-edge bg-ink px-3.5 text-base text-text md:text-sm outline-none focus:border-muted";
 
@@ -63,6 +64,55 @@ function PasswordCard() {
   );
 }
 
+// A miniature of the theme: page, a card, a line of text and the accent, in that theme's own colours.
+function ThemeSwatch({ swatch }: { swatch: ThemeOption["swatch"] }) {
+  return (
+    <span aria-hidden className="flex h-12 w-16 shrink-0 items-end rounded-md border border-edge p-1.5" style={{ background: swatch.bg }}>
+      <span className="flex w-full flex-col gap-1 rounded-sm p-1.5" style={{ background: swatch.surface }}>
+        <span className="block h-1 w-3/4 rounded-full" style={{ background: swatch.text }} />
+        <span className="block h-1.5 w-1/2 rounded-full" style={{ background: swatch.accent }} />
+      </span>
+    </span>
+  );
+}
+
+function AppearanceCard() {
+  const [theme, choose] = useState<ThemeId>(() => readTheme());
+  function pick(id: ThemeId) {
+    setTheme(id);
+    choose(id);
+  }
+  return (
+    <Card className="flex flex-col gap-4 p-4 md:p-6">
+      <div className="flex flex-col gap-1">
+        <h2 id="appearance-heading" className="m-0 text-[17px] font-bold">Appearance</h2>
+        <span className="text-[13px] text-muted">Saved in this browser only.</span>
+      </div>
+      <div role="radiogroup" aria-labelledby="appearance-heading" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {THEMES.map((t) => {
+          const active = t.id === theme;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => pick(t.id)}
+              className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border bg-raised p-3 text-left text-text hover:bg-hover ${active ? "border-accent" : "border-edge"}`}
+            >
+              <ThemeSwatch swatch={t.swatch} />
+              <span className="flex flex-col gap-0.5">
+                <span className="text-sm font-semibold">{t.label}</span>
+                <span className="font-mono text-[11px] tracking-[0.08em] text-muted uppercase">{active ? "In use" : "Select"}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
 function GuardCard() {
   const guard = useTradeGuard();
   const g = guard.data;
@@ -94,9 +144,12 @@ function GuardCard() {
 export function Settings() {
   const me = useMe();
   return (
-    <Page title="Settings" subtitle="Your account, password and the trading safety rails.">
+    <Page title="Settings" subtitle="Your account, password, appearance and the trading safety rails.">
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2 lg:gap-5">
-        <PasswordCard />
+        <div className="flex flex-col gap-4 lg:gap-5">
+          <PasswordCard />
+          <AppearanceCard />
+        </div>
         <div className="flex flex-col gap-5">
           <GuardCard />
           <Card className="flex flex-col gap-3 p-6">

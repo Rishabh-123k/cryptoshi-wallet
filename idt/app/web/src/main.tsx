@@ -19,6 +19,7 @@ import { SignIn } from "./pages/SignIn.tsx";
 import { SignUp } from "./pages/SignUp.tsx";
 import { Trade } from "./pages/Trade.tsx";
 import "./styles.css";
+import { initTheme } from "./theme.ts";
 
 // Redirects for moved or hidden paths; by default the query string is carried over.
 function Moved({ to, keepSearch = true }: { to: string; keepSearch?: boolean }) {
@@ -43,6 +44,9 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   });
 }
+
+// theme-init.js has normally applied the saved theme already; this covers a cached page without it.
+initTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
