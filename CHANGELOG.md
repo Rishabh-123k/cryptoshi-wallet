@@ -3,6 +3,11 @@
 Each change gets its own entry, written like a commit message. Newest entries go at the top.
 Entry format: `## YYYY-MM-DD HH:MM — <author/agent> — <short summary>`, then bullets listing the files touched and why.
 
+## 2026-11-29 06:05 — claude — chore: move the wallet to its own public repo, cryptoshi-wallet
+- On the user's decision, the wallet now lives at github.com/Rishabh-123k/cryptoshi-wallet. Its `main` is the scrubbed `feat/trading-wallet` with full history, and the branch is deleted from the old Cryptoshi repo. Local remote `wallet` = the new repo; `origin` = Cryptoshi.
+- `.gitleaks.toml`: allowlists `idt/fixtures/` (recorded public Polymarket responses; Pyth feed ids flagged as generic-api-key). Full-history gitleaks scan: no leaks.
+- `.github/workflows/secret-scan.yml`: scans the whole history when a new branch is pushed (`before` = 000…), instead of failing on an invalid range.
+
 ## 2026-11-29 06:02 — claude — chore: scrub leaked secrets from git history; remove the unused OddsStrip
 - History rewrite (the user authorized it): `git filter-repo --replace-text` replaced the xAI key, the Snowflake password, the Snowflake account and the Snowflake user in every commit with REDACTED. I verified that none of the values remain in `git log --all -p`. Force-pushed `main` and `semantics_and_predictions`, and pushed `feat/trading-wallet` for the first time. The repo has moved to github.com/Rishabh-123k/Cryptoshi, and the remote URL is updated.
 - Every commit hash changed from 5302a97 onwards. Teammates must re-clone. GitHub still serves the old commit by its SHA until GitHub Support purges cached views; the keys must be revoked regardless.

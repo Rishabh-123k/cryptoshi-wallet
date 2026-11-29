@@ -4,5 +4,6 @@ useDefault = true
 
 [allowlist]
 description = "test fixtures and examples"
-paths = ['''(^|/)\.env\.example$''', '''\.test\.ts$''', '''(^|/)tests?/''']
+# idt/fixtures: recorded public Polymarket/Kalshi API responses (e.g. Pyth price-feed ids), no credentials.
+paths = ['''(^|/)\.env\.example$''', '''\.test\.ts$''', '''(^|/)tests?/''', '''^idt/fixtures/''']
 regexes = ['''SECRETSCALAR''']
